@@ -533,9 +533,9 @@ let previewCache=new Map(),badYt=new Set();
 let activeEngine="none",ytPlayer=null,ytReady=false,ytPending=null,ytTimer=null,ytStartAt=0,ytPlayingFallback=false;
 let aud=$("#aud");
 
-// Multiplayer state (Fast WebSocket MQTT with automatic broker fallback)
+// Multiplayer state (Fast WebSocket MQTT with reconnect resubscribe & broker pinning)
 const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt"];
-let mqttClient=null,myPeerId="",myName="",roomId="",roomTopic="";
+let mqttClient=null,myPeerId="",myName="",roomId="",roomTopic="",brokerIdxUsed=0;
 let joinRetryTimer=null,joinTimeoutTimer=null;
 let players=new Map(); // clientId -> {id, name, score, isHost}
 let mpBuzzes=[]; // [{id, name, ms}]
@@ -661,13 +661,14 @@ async function initData(){
       dzId:x.dz||"",thumb:x.th||""
     }));
     quizRecs=loadRecs();
-    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026）";
+    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v2）";
     buildCatPills();
     updateRecSummary();
     updatePoolCount();
 
     // Auto-open join screen if ?room= is in URL
-    const rm=new URLSearchParams(location.search).get("room");
+    const qs=new URLSearchParams(location.search);
+    const rm=qs.get("room");
     if(rm){
       switchAppMode("mp");
       $("#join-code").value=rm.trim().toUpperCase();
@@ -1139,29 +1140,40 @@ function sendToHost(msg){
   try{mqttClient.publish(roomTopic,JSON.stringify(Object.assign({from:myPeerId,role:"guest"},msg)))}catch(e){}
 }
 
-function connectMqttBroker(onConnected,onAllFailed){
+function connectMqttBroker(preferredIdx,onConnected,onAllFailed){
   if(typeof mqtt==="undefined"){onAllFailed("通信ライブラリを読み込めませんでした。再読み込みしてください。");return}
-  let idx=0;
+  const order=(preferredIdx>=0&&preferredIdx<BROKERS.length)
+    ?[preferredIdx,...BROKERS.map((_,i)=>i).filter(i=>i!==preferredIdx)]
+    :BROKERS.map((_,i)=>i);
+  let pos=0;
   const tryNext=()=>{
-    if(idx>=BROKERS.length){onAllFailed("通信サーバーに接続できませんでした。少し時間をおいてお試しください。");return}
-    const url=BROKERS[idx++];
+    if(pos>=order.length){onAllFailed("通信サーバーに接続できませんでした。少し時間をおいてお試しください。");return}
+    const bIdx=order[pos++];
+    const url=BROKERS[bIdx];
     let settled=false;
     const cid="aq_"+Math.random().toString(36).slice(2,10);
     let cl=null;
     try{
-      cl=mqtt.connect(url,{clientId:cid,clean:true,connectTimeout:4000,reconnectPeriod:2000});
+      cl=mqtt.connect(url,{clientId:cid,clean:true,connectTimeout:7000,reconnectPeriod:2000,keepalive:30});
     }catch(e){tryNext();return}
     const guard=setTimeout(()=>{
       if(settled)return;
       settled=true;
       try{cl.end(true)}catch(e){}
       tryNext();
-    },4200);
+    },7500);
     cl.on("connect",()=>{
-      if(settled)return;
-      settled=true;clearTimeout(guard);
-      mqttClient=cl;
-      onConnected(cl,cid);
+      if(!settled){
+        settled=true;clearTimeout(guard);
+        mqttClient=cl;brokerIdxUsed=bIdx;
+        onConnected(cl,cid,bIdx);
+      }else if(roomTopic){
+        // Re-subscribe after tab switch / sleep reconnect!
+        cl.subscribe(roomTopic,()=>{
+          if(mpRole==="host")broadcast({type:"players",players:[...players.values()]});
+          else if(mpRole==="guest")sendToHost({type:"hello",name:myName});
+        });
+      }
     });
     cl.on("error",()=>{
       if(settled)return;
@@ -1173,27 +1185,36 @@ function connectMqttBroker(onConnected,onAllFailed){
   tryNext();
 }
 
+function parseRoomInput(raw){
+  const s=String(raw||"").trim();
+  const m=s.match(/[?&]room=([A-Za-z0-9_-]+)/i);
+  const bm=s.match(/[?&]b=(\d+)/i);
+  const code=(m?m[1]:s).replace(/[^A-Za-z0-9_-]/g,"").toUpperCase();
+  const bIdx=bm?parseInt(bm[1],10):-1;
+  return {code,bIdx};
+}
+
 function createRoom(){
   leaveRoom(true);
   myName=($("#host-name").value||"").trim()||"ホスト";
   roomId=genRoomCode();
   roomTopic="anisonquiz/ryoevo9/v1/room/"+roomId;
   setMpStatus("部屋を作成中…");
-  connectMqttBroker((cl,cid)=>{
+  connectMqttBroker(0,(cl,cid,bIdx)=>{
     myPeerId=cid;mpRole="host";
     players.clear();
     players.set(cid,{id:cid,name:myName,score:0,isHost:true});
+    cl.on("message",(topic,payload)=>{
+      if(topic!==roomTopic)return;
+      try{
+        const data=JSON.parse(payload.toString());
+        if(!data||data.from===myPeerId)return;
+        if(data.role==="guest")hostHandleMsg(data.from,data);
+      }catch(e){}
+    });
     cl.subscribe(roomTopic,err=>{
       if(err){setMpStatus("部屋の初期化に失敗しました");leaveRoom(true);return}
-      cl.on("message",(topic,payload)=>{
-        if(topic!==roomTopic)return;
-        try{
-          const data=JSON.parse(payload.toString());
-          if(!data||data.from===myPeerId)return;
-          if(data.role==="guest")hostHandleMsg(data.from,data);
-        }catch(e){}
-      });
-      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId);
+      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=2";
       $("#invite-url").textContent=invUrl;
       $("#invite-box").classList.remove("hidden");
       $("#lobby-title").textContent="🏠 ルーム "+roomId+"（あなたがホスト）";
@@ -1208,48 +1229,51 @@ function createRoom(){
 }
 
 function joinRoom(){
-  const code=($("#join-code").value||"").trim().toUpperCase();
+  const parsed=parseRoomInput($("#join-code").value);
+  const code=parsed.code;
   if(!code){alert("ルームコードを入力してください");return}
+  const urlB=new URLSearchParams(location.search).get("b");
+  const prefB=parsed.bIdx>=0?parsed.bIdx:(urlB!==null&&/^\d+$/.test(urlB)?parseInt(urlB,10):0);
   leaveRoom(true);
   myName=($("#guest-name").value||"").trim()||("プレイヤー"+Math.floor(Math.random()*90+10));
   roomId=code;
   roomTopic="anisonquiz/ryoevo9/v1/room/"+roomId;
   setMpStatus("部屋 "+code+" へ接続中…");
-  connectMqttBroker((cl,cid)=>{
+  connectMqttBroker(prefB,(cl,cid)=>{
     myPeerId=cid;mpRole="guest";
     let joined=false;
+    cl.on("message",(topic,payload)=>{
+      if(topic!==roomTopic)return;
+      try{
+        const data=JSON.parse(payload.toString());
+        if(!data||data.from===myPeerId)return;
+        if(data.role==="host"){
+          if(!joined&&(data.type==="players"||data.type==="question")){
+            joined=true;
+            clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
+            $("#lobby-title").textContent="🚪 ルーム "+code+" に参加中";
+            $("#invite-box").classList.add("hidden");
+            $("#lobby-note").textContent="ホストが「対戦をはじめる」を押すまでお待ちください…";
+            $("#mp-entry").classList.add("hidden");
+            $("#mp-lobby").classList.remove("hidden");
+            $("#settings-area").classList.add("hidden");
+            setMpStatus("");
+          }
+          guestHandleMsg(data);
+        }
+      }catch(e){}
+    });
     cl.subscribe(roomTopic,err=>{
       if(err){setMpStatus("接続に失敗しました");leaveRoom(true);return}
-      cl.on("message",(topic,payload)=>{
-        if(topic!==roomTopic)return;
-        try{
-          const data=JSON.parse(payload.toString());
-          if(!data||data.from===myPeerId)return;
-          if(data.role==="host"){
-            if(!joined&&data.type==="players"){
-              joined=true;
-              clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
-              $("#lobby-title").textContent="🚪 ルーム "+code+" に参加中";
-              $("#invite-box").classList.add("hidden");
-              $("#lobby-note").textContent="ホストが「対戦をはじめる」を押すまでお待ちください…";
-              $("#mp-entry").classList.add("hidden");
-              $("#mp-lobby").classList.remove("hidden");
-              $("#settings-area").classList.add("hidden");
-              setMpStatus("");
-            }
-            guestHandleMsg(data);
-          }
-        }catch(e){}
-      });
       const sayHello=()=>sendToHost({type:"hello",name:myName});
       sayHello();
       joinRetryTimer=setInterval(()=>{if(!joined)sayHello()},1500);
       joinTimeoutTimer=setTimeout(()=>{
         if(!joined){
-          setMpStatus("部屋 "+code+" が見つかりませんでした（コード違いか、ホストが部屋を閉じています）");
+          setMpStatus("部屋 "+code+" が見つかりませんでした（ホスト側もページを再読み込みして「v2」で部屋を作り直してください）");
           leaveRoom(true);
         }
-      },6000);
+      },12000);
     });
   },errMsg=>setMpStatus(errMsg));
 }
