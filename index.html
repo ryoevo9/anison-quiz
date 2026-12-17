@@ -551,6 +551,8 @@ let mpCurrentQNum=0;
 let mpRoundMeta=null;
 let mpPreloadedUrl="";
 let mpAudioReadyToBuzz=false;
+let mpGoStarted=false;
+let buzzUnlockTimer=null;
 
 function esc(s){return String(s||"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]))}
 function baseAnimeKey(t){
@@ -663,24 +665,34 @@ window.onYouTubeIframeAPIReady=function(){
 
 function onAudioActuallyStarted(){
   clearTimeout(ytWatchTimer);
+  clearTimeout(buzzUnlockTimer);
   $("#btn-tap-play").classList.add("hidden");
-  if(!audioStartedAt){
-    audioStartedAt=performance.now();
-    if(appMode==="solo"){
-      if(!buzzed&&!answered){
-        $("#btn-buzz").disabled=false;
-        $("#btn-buzz").textContent="🔔 早押しボタン";
-        startBuzzTimer();
-      }
-    }else{
-      mpAudioReadyToBuzz=true;
-      if(!mpMyBuzzed&&!mpRoundDone&&!mpActiveResponder){
-        $("#btn-buzz").disabled=false;
-        $("#btn-buzz").textContent="🔔 早押しボタン";
-        startBuzzTimer();
-      }
+  const firstStart=!audioStartedAt;
+  if(firstStart)audioStartedAt=performance.now();
+  if(appMode==="solo"){
+    if(!buzzed&&!answered){
+      $("#btn-buzz").disabled=false;
+      $("#btn-buzz").textContent="🔔 早押しボタン";
+      if(firstStart)startBuzzTimer();
+    }
+  }else{
+    mpAudioReadyToBuzz=true;
+    if(!mpMyBuzzed&&!mpRoundDone&&!mpActiveResponder){
+      $("#btn-buzz").disabled=false;
+      $("#btn-buzz").textContent="🔔 早押しボタン";
+      if(firstStart)startBuzzTimer();
     }
   }
+}
+function armBuzzSafetyUnlock(runId){
+  clearTimeout(buzzUnlockTimer);
+  buzzUnlockTimer=setTimeout(()=>{
+    if(runId!==qRunId)return;
+    if(appMode==="solo"&&(answered||buzzed))return;
+    if(appMode==="mp"&&(mpRoundDone||mpMyBuzzed||mpActiveResponder))return;
+    // Never leave the buzzer permanently disabled!
+    onAudioActuallyStarted();
+  },1500);
 }
 
 // Init songs.json
@@ -697,7 +709,7 @@ async function initData(){
       dzId:x.dz||"",thumb:x.th||""
     }));
     quizRecs=loadRecs();
-    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v4）";
+    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v5）";
     buildCatPills();
     updateRecSummary();
     updatePoolCount();
@@ -827,6 +839,7 @@ function stopAllAudio(){
   activeEngine="none";
   clearInterval(ytTimer);
   clearTimeout(ytWatchTimer);
+  clearTimeout(buzzUnlockTimer);
   try{aud.pause();aud.currentTime=0}catch(e){}
   try{if(ytReady&&ytPlayer&&ytPlayer.stopVideo)ytPlayer.stopVideo()}catch(e){}
   $("#player-card").classList.remove("playing");
@@ -905,18 +918,19 @@ async function handleYtError(){
   if(pu){playAudioUrl(pu);return}
   $("#play-state").textContent="再生制限のため切替";
 }
-aud.addEventListener("timeupdate",()=>{if(activeEngine==="audio"&&aud.duration)$("#prog-bar").style.width=Math.min(100,(aud.currentTime/aud.duration)*100)+"%"});
+aud.addEventListener("playing",()=>{if(activeEngine==="audio"){$("#player-card").classList.add("playing");$("#play-state").textContent="再生中 (公式30秒)";onAudioActuallyStarted()}});
+aud.addEventListener("timeupdate",()=>{if(activeEngine==="audio"&&aud.duration){$("#prog-bar").style.width=Math.min(100,(aud.currentTime/aud.duration)*100)+"%";if(aud.currentTime>0.02&&!audioStartedAt)onAudioActuallyStarted()}});
 aud.addEventListener("ended",()=>{if(activeEngine==="audio"){$("#player-card").classList.remove("playing");$("#play-state").textContent="再生終了"}});
 aud.addEventListener("error",()=>{if(activeEngine==="audio"&&curSong){const vid=(curSong.ytId&&!badYt.has(curSong.ytId))?curSong.ytId:curSong.ncopId;if(vid)playYouTubeId(vid,0)}});
 $("#vol").oninput=()=>{const v=+$("#vol").value;aud.volume=v/100;try{if(ytReady&&ytPlayer&&ytPlayer.setVolume)ytPlayer.setVolume(v)}catch(e){}};
 
-async function preloadSongAudio(song,srcMode){
+async function preloadSongAudio(song,srcMode,runId){
   mpPreloadedUrl="";
   const sm=srcMode||cfg.src;
   if(sm==="preview"){
     if(!song.dzId||badDz.has(song.dzId))return false;
     const pu=await fetchPreviewJsonp(song.dzId);
-    if(!pu)return false;
+    if(!pu||runId!==qRunId||mpGoStarted)return Boolean(pu);
     mpPreloadedUrl=pu;
     const loaded=await new Promise(resolve=>{
       let done=false;
@@ -927,13 +941,14 @@ async function preloadSongAudio(song,srcMode){
       aud.addEventListener("canplay",onOk);
       aud.addEventListener("loadeddata",onOk);
       aud.addEventListener("error",onNg);
+      if(runId!==qRunId||mpGoStarted){fin(true);return}
       try{aud.pause();aud.muted=false;aud.src=pu;aud.preload="auto";aud.load()}catch(e){fin(false)}
     });
     if(!loaded){mpPreloadedUrl="";return false}
     return true;
   }
   const vid=(song.ytId&&!badYt.has(song.ytId))?song.ytId:song.ncopId;
-  if(vid&&ytReady&&ytPlayer&&ytPlayer.cueVideoById){
+  if(vid&&ytReady&&ytPlayer&&ytPlayer.cueVideoById&&runId===qRunId&&!mpGoStarted){
     try{ytPlayer.cueVideoById({videoId:vid,startSeconds:sm==="yt_chorus"?45:0})}catch(e){}
   }
   return Boolean(vid||song.dzId);
@@ -983,11 +998,11 @@ function makeChoices(correct){
 
 function clearCountdown(){countingDown=false;clearTimeout(cdTimer);$("#cd-box").classList.add("hidden")}
 function startBuzzTimer(){
-  clearInterval(buzzTick);
+  clearInterval(buzzTick);buzzTick=null;
   qStartMs=audioStartedAt||performance.now();
   $("#buzz-timer").textContent="0.00s";
   buzzTick=setInterval(()=>{
-    if((appMode==="solo"&&(buzzed||answered))||(appMode==="mp"&&(mpMyBuzzed||mpRoundDone))){clearInterval(buzzTick);return}
+    if((appMode==="solo"&&(buzzed||answered))||(appMode==="mp"&&(mpMyBuzzed||mpRoundDone))){clearInterval(buzzTick);buzzTick=null;return}
     $("#buzz-timer").textContent=((performance.now()-qStartMs)/1000).toFixed(2)+"s";
   },40);
 }
@@ -1076,7 +1091,8 @@ function loadSoloQuestion(){
   $("#buzz-wrap").classList.add("hidden");
   $("#choices").classList.add("hidden");
 
-  preloadSongAudio(curSong,cfg.src).then(ok=>{
+  mpGoStarted=false;
+  preloadSongAudio(curSong,cfg.src,runId).then(ok=>{
     if(runId!==qRunId||answered)return;
     if(!ok&&cfg.src==="preview"&&qIdx+1<deck.length){
       // Skip song with unavailable preview seamlessly
@@ -1087,6 +1103,7 @@ function loadSoloQuestion(){
     }
     runCountdown(cfg.cd,runId,()=>{
       if(runId!==qRunId||answered)return;
+      mpGoStarted=true;
       if(cfg.mode==="buzz"){
         $("#buzz-wrap").classList.remove("hidden");
         $("#choices").classList.add("hidden");
@@ -1099,6 +1116,7 @@ function loadSoloQuestion(){
         $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"")+"（キー 1〜4 で解答）";
       }
       startPlaybackFor(curSong,cfg.src,true);
+      armBuzzSafetyUnlock(runId);
     });
   });
 }
@@ -1316,7 +1334,7 @@ function createRoom(){
     });
     cl.subscribe(roomTopic,err=>{
       if(err){setMpStatus("部屋の初期化に失敗しました");leaveRoom(true);return}
-      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=4";
+      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=5";
       $("#invite-url").textContent=invUrl;
       $("#invite-box").classList.remove("hidden");
       $("#lobby-title").textContent="🏠 ルーム "+roomId+"（あなたがホスト）";
@@ -1589,7 +1607,7 @@ function guestHandleMsg(msg){
     const runId=++qRunId;
     clearCountdown();stopAllAudio();clearInterval(buzzTick);
     curSong=msg.song;curChoices=msg.choices;mpRoundMeta=msg;
-    mpMyBuzzed=false;mpRoundDone=false;mpActiveResponder=null;audioStartedAt=0;mpAudioReadyToBuzz=false;
+    mpMyBuzzed=false;mpRoundDone=false;mpActiveResponder=null;audioStartedAt=0;mpAudioReadyToBuzz=false;mpGoStarted=false;
 
     $("#mode-tabs").classList.add("hidden");
     $("#scr-start").classList.add("hidden");
@@ -1631,8 +1649,8 @@ function guestHandleMsg(msg){
     bb.classList.remove("hidden");
     $("#play-state").textContent="全員の準備待ち…";
 
-    preloadSongAudio(curSong,msg.src).then(ok=>{
-      if(runId!==qRunId||mpRoundDone)return;
+    preloadSongAudio(curSong,msg.src,runId).then(ok=>{
+      if(runId!==qRunId||mpRoundDone||mpGoStarted)return;
       if(!ok&&msg.src==="preview"){
         sendToHost({type:"audio_ng",qNum:msg.qNum});
         return;
@@ -1649,7 +1667,8 @@ function guestHandleMsg(msg){
     return;
   }
   if(msg.type==="go"){
-    if(!mpRoundMeta||msg.qNum!==mpRoundMeta.qNum||mpRoundDone)return;
+    if(!mpRoundMeta||msg.qNum!==mpRoundMeta.qNum||mpRoundDone||mpGoStarted)return;
+    mpGoStarted=true;
     const runId=qRunId;
     $("#buzz-banner").classList.add("hidden");
     runCountdown(mpRoundMeta.cd,runId,()=>{
@@ -1659,6 +1678,7 @@ function guestHandleMsg(msg){
       $("#btn-buzz").disabled=true;
       $("#btn-buzz").textContent="再生開始中…";
       startPlaybackFor(curSong,mpRoundMeta.src,true);
+      armBuzzSafetyUnlock(runId);
     });
     return;
   }
@@ -1667,6 +1687,9 @@ function guestHandleMsg(msg){
     bb.textContent="⚡ 早押し発生！全員のローカル計測タイムを比較中…";
     bb.classList.remove("hidden");
     renderBuzzRanks(msg.buzzes);
+    if(!mpMyBuzzed&&!mpRoundDone&&!mpActiveResponder&&mpGoStarted&&!countingDown){
+      onAudioActuallyStarted();
+    }
     return;
   }
   if(msg.type==="responder"){
