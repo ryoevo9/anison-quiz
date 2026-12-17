@@ -1,0 +1,1555 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アニソンOP 早押し4択クイズ</title>
+<style>
+:root{
+  --bg:#0b111a;--card:#131d2b;--card2:#182638;--line:#26384d;
+  --text:#eef5ff;--sub:#8fa6bf;--accent:#2bd4ff;--accent2:#a855f7;
+  --ok:#22c55e;--ng:#ef4444;--gold:#fbbf24;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;min-height:100vh;color:var(--text);
+  font-family:'Noto Sans JP','Meiryo',system-ui,sans-serif;
+  background:radial-gradient(circle at 20% 0%,#15263d 0%,#0b111a 55%,#070b11 100%);
+}
+.app{max-width:880px;margin:0 auto;padding:16px 14px 44px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand h1{
+  margin:0;font-size:20px;font-weight:900;letter-spacing:.02em;
+  background:linear-gradient(90deg,#5ce1ff,#c084fc);-webkit-background-clip:text;color:transparent;
+}
+.badge{font-size:12px;color:var(--sub);background:#122030;border:1px solid var(--line);padding:3px 9px;border-radius:99px}
+.top-actions{display:flex;gap:8px;align-items:center}
+.btn-sm{
+  background:var(--card2);color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer;text-decoration:none;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.btn-sm:hover{filter:brightness(1.18)}
+.btn-sm.on{border-color:var(--accent);color:var(--accent)}
+
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tab{
+  background:#121d2b;color:var(--sub);border:2px solid var(--line);border-radius:12px;
+  padding:11px 12px;font-size:15px;font-weight:800;cursor:pointer;transition:.12s;
+}
+.tab:hover{border-color:#456484;color:var(--text)}
+.tab.on{background:linear-gradient(135deg,rgba(43,212,255,.16),rgba(168,85,247,.16));border-color:var(--accent);color:#fff}
+
+.panel{
+  background:rgba(19,29,43,.94);border:1px solid var(--line);border-radius:16px;
+  padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.35);
+}
+.sec-title{font-size:13px;font-weight:700;color:var(--sub);margin:14px 0 8px}
+.sec-title:first-child{margin-top:0}
+.pills{display:flex;flex-wrap:wrap;gap:7px}
+.pill{
+  background:#152233;color:#d0e2f5;border:1px solid #2b3f57;border-radius:999px;
+  padding:6px 12px;font-size:13px;cursor:pointer;transition:.12s;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.pill:hover{border-color:#537aa1;background:#1a2b40}
+.pill.on{background:var(--accent);color:#04111c;border-color:var(--accent);font-weight:700}
+.pill .cnt{font-size:11px;opacity:.75}
+.pill.on .cnt{opacity:.85}
+
+.inp{
+  background:#0c141f;color:var(--text);border:1px solid #35506d;border-radius:10px;
+  padding:10px 12px;font-size:15px;width:100%;max-width:300px;
+}
+.inp:focus{outline:none;border-color:var(--accent)}
+
+.rec-strip{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  background:#101b29;border:1px solid #24384e;border-radius:10px;padding:10px 13px;
+  margin-bottom:14px;font-size:13px;color:var(--sub);
+}
+.rec-strip b{color:var(--text)}
+.rec-strip .rok{color:var(--ok);font-weight:800}
+.rec-strip .rng{color:var(--ng);font-weight:800}
+
+.start-box{
+  margin-top:18px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+}
+.pool-info{font-size:14px;color:var(--sub)}
+.pool-info b{color:var(--accent);font-size:20px}
+.btn-primary{
+  background:linear-gradient(135deg,#00c6ff,#7c3aed);color:#fff;border:none;
+  border-radius:12px;padding:13px 26px;font-size:16px;font-weight:800;cursor:pointer;
+  box-shadow:0 8px 24px rgba(43,212,255,.28);transition:transform .1s,filter .15s;
+}
+.btn-primary:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+/* Multiplayer lobby */
+.mp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.mp-grid{grid-template-columns:1fr}}
+.mp-box{background:#101a28;border:1px solid #263c54;border-radius:12px;padding:14px}
+.mp-box h3{margin:0 0 8px;font-size:15px;color:#7de6ff}
+.mp-box p{margin:0 0 12px;font-size:12px;color:var(--sub);line-height:1.5}
+.invite-box{
+  display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;
+  background:#0a121c;border:1px solid #2e4b66;border-radius:10px;padding:10px;
+}
+.invite-url{flex:1;min-width:200px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#93e5ff;word-break:break-all}
+.plist{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pchip{
+  background:#172638;border:1px solid #304b68;border-radius:999px;padding:5px 12px;
+  font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;
+}
+.pchip.host{border-color:var(--gold);color:var(--gold)}
+.pchip.me{border-color:var(--accent)}
+.status-note{font-size:13px;color:var(--gold);margin-top:8px;min-height:18px}
+
+/* Play Screen */
+.hud{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.hud-left,.hud-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stat{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 11px;font-size:13px;color:var(--sub)}
+.stat b{color:var(--text);font-size:15px;margin-left:4px}
+.stat.combo b{color:var(--gold)}
+
+.scoreboard{
+  display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:10px;
+  background:#0e1724;border:1px solid #22354a;border-radius:12px;
+}
+.sb-item{
+  background:#162435;border:1px solid #2c435c;border-radius:10px;padding:6px 12px;
+  font-size:13px;display:inline-flex;align-items:center;gap:8px;
+}
+.sb-item.active{border-color:var(--gold);box-shadow:0 0 12px rgba(251,191,36,.28)}
+.sb-item.me{border-color:var(--accent)}
+.sb-pts{color:var(--gold);font-weight:900;font-size:15px}
+
+.player-card{
+  background:linear-gradient(160deg,#152336,#101926);border:1px solid var(--line);
+  border-radius:14px;padding:16px;margin-bottom:14px;
+}
+.stage{display:flex;align-items:center;gap:16px;min-height:110px}
+.cover-box{
+  width:110px;height:110px;border-radius:12px;flex:none;overflow:hidden;
+  background:#0a121c;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+}
+.cover-box img{width:100%;height:100%;object-fit:cover;display:none}
+.cover-box.revealed img{display:block}
+.cover-box.revealed .mystery{display:none}
+.mystery{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--accent);font-size:12px;font-weight:700}
+.eq{display:flex;align-items:flex-end;gap:4px;height:36px}
+.eq i{display:block;width:6px;background:linear-gradient(180deg,#5ce1ff,#a855f7);border-radius:3px;height:8px}
+.playing .eq i{animation:eqb .75s infinite ease-in-out alternate}
+.playing .eq i:nth-child(2){animation-delay:.15s}
+.playing .eq i:nth-child(3){animation-delay:.32s}
+.playing .eq i:nth-child(4){animation-delay:.10s}
+.playing .eq i:nth-child(5){animation-delay:.26s}
+@keyframes eqb{0%{height:7px}100%{height:36px}}
+
+.stage-info{flex:1;min-width:0}
+.q-prompt{font-size:16px;font-weight:700;margin:0 0 6px}
+.q-sub{font-size:12px;color:var(--sub);margin:0 0 10px}
+.prog-wrap{height:7px;background:#091018;border-radius:99px;overflow:hidden;margin-bottom:10px}
+.prog-bar{height:100%;width:0;background:linear-gradient(90deg,#2bd4ff,#a855f7);transition:width .18s linear}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vol{display:inline-flex;align-items:center;gap:6px;color:var(--sub);font-size:12px;margin-left:auto}
+.vol input{width:84px;accent-color:var(--accent)}
+
+.reveal-meta{display:none}
+.reveal-meta.show{display:block}
+.verdict{font-size:18px;font-weight:900;margin-bottom:4px}
+.verdict.ok{color:var(--ok)}.verdict.ng{color:var(--ng)}
+.ans-song{font-size:17px;font-weight:800;margin:2px 0}
+.ans-anime{font-size:14px;color:#93e5ff;font-weight:700;margin:2px 0}
+.ans-sub{font-size:12px;color:var(--sub);margin:4px 0 8px}
+.ans-links{display:flex;gap:8px;flex-wrap:wrap}
+
+.cd-box{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:112px;gap:6px;padding:12px;border-radius:14px;margin-bottom:12px;
+  background:radial-gradient(circle at 50% 50%,rgba(43,212,255,.16),rgba(15,23,36,.85));
+  border:1px solid #2b4b66;
+}
+.cd-num{font-size:56px;font-weight:900;line-height:1;color:var(--accent);text-shadow:0 0 24px rgba(43,212,255,.55);animation:cdpop .85s ease-out}
+@keyframes cdpop{0%{transform:scale(1.45);opacity:.3}30%{transform:scale(1);opacity:1}100%{transform:scale(.92);opacity:.85}}
+.cd-sub{font-size:13px;color:var(--sub);font-weight:700}
+
+.buzz-wrap{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:20px 14px;gap:12px;border-radius:14px;margin-bottom:12px;
+  background:radial-gradient(circle at 50% 40%,rgba(239,68,68,.14),rgba(15,23,36,.75));
+  border:1px dashed #4a2a35;
+}
+.buzz-btn{
+  width:270px;max-width:100%;height:78px;border-radius:999px;border:3px solid #ff7b89;
+  background:radial-gradient(circle at 35% 30%,#ff5566,#d91b33 65%,#990f22);
+  color:#fff;font-size:20px;font-weight:900;letter-spacing:.04em;cursor:pointer;
+  box-shadow:0 10px 28px rgba(239,68,68,.45),inset 0 2px 8px rgba(255,255,255,.35);
+  transition:transform .08s,filter .12s;display:flex;align-items:center;justify-content:center;gap:8px;
+}
+.buzz-btn:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
+.buzz-btn:active:not(:disabled){transform:translateY(3px) scale(.97)}
+.buzz-btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+.buzz-meta{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
+.buzz-timer{font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:800;color:var(--gold)}
+
+.buzz-banner{
+  display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border-radius:99px;
+  background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.45);
+  color:var(--gold);font-size:13px;font-weight:800;margin-bottom:8px;
+}
+.buzz-ranks{
+  display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;
+}
+.br-chip{
+  font-size:12px;background:#122030;border:1px solid #2b425b;border-radius:8px;
+  padding:4px 9px;color:#cfe2f5;font-family:ui-monospace,Consolas,monospace;
+}
+.br-chip.win{border-color:var(--gold);color:var(--gold);font-weight:800}
+
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:620px){.choices{grid-template-columns:1fr}.stage{flex-direction:column;align-items:flex-start}}
+.choice{
+  background:#152334;color:var(--text);border:2px solid #283d55;border-radius:12px;
+  padding:14px 14px 14px 44px;text-align:left;cursor:pointer;position:relative;
+  transition:.12s;min-height:66px;display:flex;flex-direction:column;justify-content:center;
+}
+.choice:hover:not(:disabled){border-color:var(--accent);background:#1b2d44;transform:translateY(-1px)}
+.choice:disabled{cursor:default}
+.choice .num{
+  position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  width:24px;height:24px;border-radius:6px;background:#0d1723;border:1px solid #35506d;
+  color:var(--accent);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;
+}
+.choice .c-main{font-size:15px;font-weight:700;line-height:1.35}
+.choice .c-sub{font-size:12px;color:var(--sub);margin-top:3px}
+.choice.correct{background:#123824;border-color:var(--ok);color:#e9fff2}
+.choice.correct .num{background:var(--ok);color:#03150a;border-color:var(--ok)}
+.choice.wrong{background:#3e171e;border-color:var(--ng);color:#ffe4e6}
+.choice.wrong .num{background:var(--ng);color:#fff;border-color:var(--ng)}
+.choice.dim{opacity:.48}
+
+.next-bar{margin-top:16px;display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* Result */
+.res-head{text-align:center;padding:12px 0 18px;border-bottom:1px solid var(--line)}
+.rank{
+  display:inline-flex;align-items:center;justify-content:center;width:74px;height:74px;
+  border-radius:50%;font-size:34px;font-weight:900;margin-bottom:8px;
+  background:linear-gradient(135deg,#2bd4ff,#a855f7);color:#fff;
+  box-shadow:0 8px 26px rgba(168,85,247,.35);
+}
+.res-score{font-size:24px;font-weight:900;margin:4px 0}
+.res-sub{color:var(--sub);font-size:13px}
+.res-podium{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.pod-card{
+  background:#111d2c;border:1px solid #2b445e;border-radius:12px;padding:10px 16px;
+  min-width:140px;text-align:center;
+}
+.pod-card.p1{border-color:var(--gold);background:rgba(251,191,36,.08)}
+.pod-rank{font-size:12px;color:var(--sub);font-weight:700}
+.pod-card.p1 .pod-rank{color:var(--gold)}
+.pod-name{font-size:16px;font-weight:800;margin:3px 0}
+.pod-pts{font-size:18px;font-weight:900;color:var(--accent)}
+.res-actions{display:flex;gap:10px;justify-content:center;margin:16px 0;flex-wrap:wrap}
+.hist{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;margin-top:10px}
+.h-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#101a27;border:1px solid #203144}
+.h-mark{font-size:18px;font-weight:900;width:24px;text-align:center;flex:none}
+.h-mark.ok{color:var(--ok)}.h-mark.ng{color:var(--ng)}
+.h-thumb{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:#091018}
+.h-info{flex:1;min-width:0}
+.h-t{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h-s{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h-time{font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:700;color:var(--gold);background:#1b2433;border:1px solid #354155;border-radius:6px;padding:2px 7px;flex:none}
+
+#yt-wrap{
+  position:fixed;right:12px;bottom:12px;width:280px;height:158px;
+  opacity:0;pointer-events:none;z-index:-1;border-radius:10px;overflow:hidden;
+  border:2px solid var(--accent);background:#000;box-shadow:0 12px 30px rgba(0,0,0,.6);
+  transition:opacity .2s;
+}
+#yt-wrap.visible{opacity:1;pointer-events:auto;z-index:20}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <h1>アニソンOP 早押し4択クイズ</h1>
+      <span class="badge" id="db-badge">読み込み中…</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn-sm on" id="se-btn">🔊 SE ON</button>
+    </div>
+  </div>
+
+  <!-- MODE TABS (visible on start screen) -->
+  <div class="tabs" id="mode-tabs">
+    <button class="tab on" id="tab-solo">👤 1人で遊ぶ</button>
+    <button class="tab" id="tab-mp">👥 みんなで早押し対戦</button>
+  </div>
+
+  <!-- START / LOBBY SCREEN -->
+  <div class="panel" id="scr-start">
+    <!-- MULTIPLAYER LOBBY AREA -->
+    <div id="mp-area" class="hidden">
+      <div id="mp-entry" class="mp-grid">
+        <div class="mp-box">
+          <h3>🏠 部屋を作る（ホスト）</h3>
+          <p>下のカテゴリー・年代・難易度を設定して部屋を作り、招待URLを友達に送ります。<br>全員の端末で「音が鳴ってから押した時間」を計測し、一番速かった人に解答権が出ます！</p>
+          <input class="inp" id="host-name" placeholder="あなたの名前（例：りょう）" maxlength="16">
+          <div style="margin-top:10px">
+            <button class="btn-primary" id="btn-create-room" style="padding:10px 20px;font-size:14px">部屋を作る</button>
+          </div>
+        </div>
+        <div class="mp-box">
+          <h3>🚪 部屋に参加する（ゲスト）</h3>
+          <p>友達から届いた招待URLを開くか、下のルームコードを入力して参加します。</p>
+          <input class="inp" id="guest-name" placeholder="あなたの名前" maxlength="16" style="margin-bottom:8px">
+          <input class="inp" id="join-code" placeholder="ルームコード（例：AQ4829）" maxlength="20">
+          <div style="margin-top:10px">
+            <button class="btn-primary" id="btn-join-room" style="padding:10px 20px;font-size:14px">部屋に参加する</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="mp-lobby" class="hidden">
+        <div class="mp-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <h3 id="lobby-title" style="margin:0">ルーム待機中</h3>
+            <button class="btn-sm" id="btn-leave-room">部屋を出る</button>
+          </div>
+          <div class="invite-box" id="invite-box">
+            <span class="invite-url" id="invite-url"></span>
+            <button class="btn-sm on" id="btn-copy-invite">📋 招待URLをコピー</button>
+          </div>
+          <div class="sec-title" style="margin-top:8px">参加メンバー（<span id="member-cnt">1</span>人）</div>
+          <div class="plist" id="member-list"></div>
+          <div class="status-note" id="lobby-note"></div>
+        </div>
+      </div>
+      <div class="status-note" id="mp-status"></div>
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+    </div>
+
+    <!-- COMMON QUIZ SETTINGS (host & solo) -->
+    <div id="settings-area">
+      <div class="rec-strip" id="rec-strip">
+        <span id="rec-summary">残りトラック読み込み中…</span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn-sm" id="btn-reset-track" type="button">🔄 トラックリセット</button>
+          <button class="btn-sm" id="btn-reset-rec" type="button">🗑 記録リセット</button>
+        </span>
+      </div>
+
+      <div id="solo-only-opts">
+        <div class="sec-title">遊び方</div>
+        <div class="pills" id="opt-mode">
+          <button class="pill on" data-v="buzz">早押し4択（B / → で押してから選ぶ）</button>
+          <button class="pill" data-v="normal">いつでも4択（すぐ選ぶ）</button>
+        </div>
+      </div>
+
+      <div class="sec-title">出題前カウントダウン</div>
+      <div class="pills" id="opt-cd">
+        <button class="pill on" data-v="3">3秒（3・2・1）</button>
+        <button class="pill" data-v="0">なし</button>
+      </div>
+
+      <div class="sec-title">出題形式</div>
+      <div class="pills" id="opt-qtype">
+        <button class="pill on" data-v="anime">アニメ名を当てる</button>
+        <button class="pill" data-v="song">曲名を当てる</button>
+        <button class="pill" data-v="both">アニメ＋曲名（やさしい）</button>
+      </div>
+
+      <div class="sec-title">音源の流し方</div>
+      <div class="pills" id="opt-src">
+        <button class="pill on" data-v="preview">公式30秒プレビュー（爆速・広告なし）</button>
+        <button class="pill" data-v="yt_intro">YouTube イントロ（0秒〜）</button>
+        <button class="pill" data-v="yt_chorus">YouTube 途中再生（45秒〜）</button>
+      </div>
+
+      <div class="sec-title">アニメカテゴリー（複数えらべます）</div>
+      <div class="pills" id="opt-cats"></div>
+
+      <div class="sec-title">年代</div>
+      <div class="pills" id="opt-era">
+        <button class="pill on" data-v="">すべて</button>
+        <button class="pill" data-v="2000年代">2000年代</button>
+        <button class="pill" data-v="2010年代">2010年代</button>
+        <button class="pill" data-v="2020年代">2020年代</button>
+      </div>
+
+      <div class="sec-title">難易度（知名度）</div>
+      <div class="pills" id="opt-diff">
+        <button class="pill" data-v="easy">かんたん（★1〜2・超有名曲）</button>
+        <button class="pill on" data-v="normal">ふつう（★1〜3）</button>
+        <button class="pill" data-v="all">ぜんぶ（★1〜5）</button>
+      </div>
+
+      <div class="sec-title">トラック消費・出題履歴</div>
+      <div class="pills" id="opt-hist">
+        <button class="pill on" data-v="unconsumed">未消費のみ（同じ曲を出さない）</button>
+        <button class="pill" data-v="ng">不正解・パスを復習</button>
+        <button class="pill" data-v="all">すべて（消費済みも含む）</button>
+      </div>
+
+      <div class="sec-title">問題数</div>
+      <div class="pills" id="opt-num">
+        <button class="pill" data-v="5">5問</button>
+        <button class="pill on" data-v="10">10問</button>
+        <button class="pill" data-v="20">20問</button>
+        <button class="pill" data-v="0">∞</button>
+      </div>
+
+      <div class="start-box">
+        <div class="pool-info" id="pool-info">残りトラック：<b id="pool-cnt">0</b> / <span id="pool-base">0</span> 曲</div>
+        <button class="btn-primary" id="btn-start" disabled>▶ クイズをはじめる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLAY SCREEN -->
+  <div class="panel hidden" id="scr-play">
+    <div class="hud">
+      <div class="hud-left">
+        <div class="stat">問題<b id="hud-q">1 / 10</b></div>
+        <div class="stat" id="hud-score-box">正解<b id="hud-score">0</b></div>
+        <div class="stat combo" id="hud-combo-box">連続<b id="hud-combo">0</b></div>
+        <div class="stat" id="hud-remain-box">残りトラック<b id="hud-remain">0</b></div>
+      </div>
+      <div class="hud-right">
+        <button class="btn-sm" id="btn-finish-now">終了して結果を見る</button>
+        <button class="btn-sm" id="btn-home">戻る</button>
+      </div>
+    </div>
+
+    <div class="scoreboard hidden" id="mp-scoreboard"></div>
+
+    <div class="player-card" id="player-card">
+      <div class="stage">
+        <div class="cover-box" id="cover-box">
+          <div class="mystery">
+            <div class="eq"><i></i><i></i><i></i><i></i><i></i></div>
+            <span id="play-state">準備中…</span>
+          </div>
+          <img id="cover-img" alt="">
+        </div>
+
+        <div class="stage-info">
+          <div id="ask-meta">
+            <div class="buzz-banner hidden" id="buzz-banner"></div>
+            <div class="buzz-ranks hidden" id="buzz-ranks"></div>
+            <div class="q-prompt" id="q-prompt">この曲のアニメタイトルは？</div>
+            <div class="q-sub" id="q-hint"></div>
+          </div>
+
+          <div class="reveal-meta" id="reveal-meta">
+            <div class="verdict" id="verdict"></div>
+            <div class="buzz-ranks hidden" id="reveal-ranks"></div>
+            <div class="ans-song" id="ans-song"></div>
+            <div class="ans-anime" id="ans-anime"></div>
+            <div class="ans-sub" id="ans-sub"></div>
+            <div class="ans-links" id="ans-links"></div>
+          </div>
+
+          <div class="prog-wrap"><div class="prog-bar" id="prog-bar"></div></div>
+
+          <div class="controls">
+            <button class="btn-sm" id="btn-replay">↻ もう一度</button>
+            <button class="btn-sm" id="btn-seek">+15秒</button>
+            <button class="btn-sm" id="btn-mv" style="display:none">📺 動画を表示</button>
+            <button class="btn-sm" id="btn-pass">⏭ わからない（パス）</button>
+            <label class="vol">🔊 <input type="range" id="vol" min="0" max="100" value="65"></label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cd-box hidden" id="cd-box">
+      <div class="cd-num" id="cd-num">3</div>
+      <div class="cd-sub">まもなく再生… B または → で早押し準備！</div>
+    </div>
+
+    <div class="buzz-wrap hidden" id="buzz-wrap">
+      <button class="buzz-btn" id="btn-buzz" type="button">🔔 早押しボタン</button>
+      <div class="buzz-meta">
+        <span id="buzz-help">キーボード <b>B</b> または <b>→</b> でも押せます</span>
+        <span class="buzz-timer" id="buzz-timer">0.00s</span>
+      </div>
+    </div>
+
+    <div class="choices" id="choices"></div>
+
+    <div class="next-bar">
+      <button class="btn-primary hidden" id="btn-next">次の問題へ ▶</button>
+    </div>
+  </div>
+
+  <!-- RESULT SCREEN -->
+  <div class="panel hidden" id="scr-result">
+    <div class="res-head">
+      <div class="rank" id="res-rank">S</div>
+      <div class="res-score" id="res-score">8 / 10 問正解</div>
+      <div class="res-sub" id="res-sub"></div>
+      <div class="res-podium hidden" id="res-podium"></div>
+    </div>
+    <div class="res-actions">
+      <button class="btn-primary" id="btn-again">▶ もう一回遊ぶ</button>
+      <button class="btn-sm" id="btn-retry-wrong" style="padding:10px 16px;font-size:14px">間違えた曲だけ復習</button>
+      <button class="btn-sm" id="btn-res-home" style="padding:10px 16px;font-size:14px">設定を変える</button>
+    </div>
+    <div class="hist" id="res-hist"></div>
+  </div>
+</div>
+
+<div id="yt-wrap"><div id="yt-player"></div></div>
+<audio id="aud" preload="auto"></audio>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const CAT_ORDER=["学園物","ラブコメ","バトル・アクション","異世界・転生","ファンタジー","日常・コメディ","音楽・アイドル","スポーツ","ロボット・メカ","ミステリー・サスペンス","SF","ホラー・ダーク","青春・ドラマ"];
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+const STORAGE_KEY="aq_web_recs_v1";
+const BUZZ_WINDOW_MS=800; // ローカル計測値を集めて最速を決める猶予ウィンドウ
+
+let allSongs=[];
+let quizRecs={};
+let cfg={mode:"buzz",cd:3,qtype:"anime",src:"preview",cats:new Set(),era:"",diff:"normal",hist:"unconsumed",num:10};
+let seOn=true;
+
+// Solo / common play state
+let appMode="solo"; // "solo" | "mp"
+let mpRole="none"; // "none" | "host" | "guest"
+let deck=[],qIdx=0,totalQ=10,score=0,combo=0,maxCombo=0,answered=false,history=[],curSong=null,curChoices=[];
+let buzzed=false,qStartMs=0,audioStartedAt=0,buzzSec=null,buzzTick=null;
+let countingDown=false,cdTimer=null,qRunId=0;
+let previewCache=new Map(),badYt=new Set();
+let activeEngine="none",ytPlayer=null,ytReady=false,ytPending=null,ytTimer=null,ytStartAt=0,ytPlayingFallback=false;
+let aud=$("#aud");
+
+// Multiplayer state (PeerJS WebRTC)
+let peer=null,myPeerId="",myName="",roomId="";
+let hostConn=null; // guest -> host
+let conns=new Map(); // host: peerId -> DataConnection
+let players=new Map(); // peerId -> {id, name, score, isHost}
+let mpBuzzes=[]; // [{id, name, ms}]
+let mpTriedIds=new Set();
+let mpJudgeTimer=null;
+let mpActiveResponder=null; // peerId with answer right
+let mpMyBuzzed=false;
+let mpRoundDone=false;
+
+function esc(s){return String(s||"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]))}
+function baseAnimeKey(t){
+  return String(t||"").replace(/[\(（](?:第\d+期|第\d+クール|Season|20\d\d)[^)）]*[\)）]/gi,"")
+    .replace(/\s*(?:Season\s*\d+|第\d+期|\d+(?:nd|rd|th)\s*Season|Ⅱ|Ⅲ|2nd|3rd|4th).*$/i,"")
+    .replace(/[\s!！?？〜～・:：\-－―]/g,"").toLowerCase();
+}
+function shuffle(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
+function loadRecs(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{}}catch(e){return {}}}
+function saveRecs(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(quizRecs))}catch(e){}}
+
+// Web Audio SE
+let actx=null;
+function ensureAudioCtx(){if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume().catch(()=>{})}
+function beep(ok){
+  if(!seOn)return;
+  try{
+    ensureAudioCtx();const now=actx.currentTime;
+    const tone=(f,st,d,tp,gn)=>{const o=actx.createOscillator(),g=actx.createGain();o.type=tp;o.frequency.setValueAtTime(f,st);g.gain.setValueAtTime(gn,st);g.gain.exponentialRampToValueAtTime(0.001,st+d);o.connect(g);g.connect(actx.destination);o.start(st);o.stop(st+d)};
+    if(ok){tone(880,now,0.12,"sine",0.14);tone(1318.5,now+0.11,0.22,"sine",0.14)}
+    else{tone(220,now,0.15,"sawtooth",0.09);tone(175,now+0.14,0.24,"sawtooth",0.09)}
+  }catch(e){}
+}
+function beepBuzz(){
+  if(!seOn)return;
+  try{
+    ensureAudioCtx();const now=actx.currentTime;
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type="triangle";o.frequency.setValueAtTime(1046.5,now);o.frequency.setValueAtTime(1568,now+0.055);
+    g.gain.setValueAtTime(0.18,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.26);
+    o.connect(g);g.connect(actx.destination);o.start(now);o.stop(now+0.26);
+  }catch(e){}
+}
+function beepTick(){
+  if(!seOn)return;
+  try{
+    ensureAudioCtx();const now=actx.currentTime;
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type="sine";o.frequency.setValueAtTime(660,now);
+    g.gain.setValueAtTime(0.11,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.11);
+    o.connect(g);g.connect(actx.destination);o.start(now);o.stop(now+0.11);
+  }catch(e){}
+}
+
+// Deezer JSONP (works on any static site without backend!)
+function fetchPreviewJsonp(dzId){
+  if(!dzId)return Promise.resolve("");
+  if(previewCache.has(dzId))return Promise.resolve(previewCache.get(dzId));
+  return new Promise(resolve=>{
+    const cb="__dz_"+dzId+"_"+Math.random().toString(36).slice(2,7);
+    const sc=document.createElement("script");
+    let done=false;
+    const finish=url=>{
+      if(done)return;done=true;
+      clearTimeout(tm);
+      try{delete window[cb]}catch(e){window[cb]=undefined}
+      if(sc.parentNode)sc.parentNode.removeChild(sc);
+      previewCache.set(dzId,url||"");
+      resolve(url||"");
+    };
+    const tm=setTimeout(()=>finish(""),6000);
+    window[cb]=data=>finish(data&&data.preview?String(data.preview):"");
+    sc.onerror=()=>finish("");
+    sc.src="https://api.deezer.com/track/"+encodeURIComponent(dzId)+"?output=jsonp&callback="+cb;
+    document.head.appendChild(sc);
+  });
+}
+
+// YouTube IFrame API
+(function loadYT(){const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s)})();
+window.onYouTubeIframeAPIReady=function(){
+  ytPlayer=new YT.Player("yt-player",{
+    width:"280",height:"158",
+    playerVars:{autoplay:1,controls:1,rel:0,modestbranding:1,origin:location.origin},
+    events:{
+      onReady:()=>{ytReady=true;ytPlayer.setVolume(+$("#vol").value);if(ytPending){const fn=ytPending;ytPending=null;fn()}},
+      onStateChange:(ev)=>{
+        if(activeEngine!=="yt")return;
+        if(ev.data===YT.PlayerState.PLAYING){
+          $("#player-card").classList.add("playing");
+          $("#play-state").textContent="再生中 (YouTube)";
+          onAudioActuallyStarted();
+        }else if(ev.data===YT.PlayerState.ENDED){
+          $("#player-card").classList.remove("playing");
+          $("#play-state").textContent="再生終了";
+        }
+      },
+      onError:()=>{if(activeEngine==="yt"&&curSong)handleYtError()}
+    }
+  });
+};
+
+function onAudioActuallyStarted(){
+  if(!audioStartedAt){
+    audioStartedAt=performance.now();
+    if(appMode==="solo"){
+      if(!buzzed&&!answered)startBuzzTimer();
+    }else{
+      if(!mpMyBuzzed&&!mpRoundDone)startBuzzTimer();
+    }
+  }
+}
+
+// Init songs.json
+async function initData(){
+  try{
+    const r=await fetch("./songs.json",{cache:"no-store"});
+    if(!r.ok)throw new Error("songs.json取得失敗");
+    const d=await r.json();
+    allSongs=(d.songs||[]).map(x=>({
+      id:x.id,title:x.t,artist:x.ar,anime:x.an,animeKey:baseAnimeKey(x.an),
+      year:x.y,era:x.e,genre:x.g,cats:x.c||[],star:x.s||3,
+      ytId:x.yt||"",ytUrl:x.yt?"https://www.youtube.com/watch?v="+x.yt:"",
+      ncopId:x.nc||"",ncopUrl:x.nc?"https://www.youtube.com/watch?v="+x.nc:"",
+      dzId:x.dz||"",thumb:x.th||""
+    }));
+    quizRecs=loadRecs();
+    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026）";
+    buildCatPills();
+    updateRecSummary();
+    updatePoolCount();
+
+    // Auto-open join screen if ?room= is in URL
+    const rm=new URLSearchParams(location.search).get("room");
+    if(rm){
+      switchAppMode("mp");
+      $("#join-code").value=rm.trim().toUpperCase();
+      $("#guest-name").focus();
+    }
+  }catch(e){
+    $("#db-badge").textContent="読み込みエラー";
+    alert("曲データ（songs.json）を読み込めませんでした。");
+  }
+}
+
+function buildCatPills(){
+  const cnt=new Map();
+  allSongs.forEach(s=>s.cats.forEach(c=>cnt.set(c,(cnt.get(c)||0)+1)));
+  const extras=[...cnt.keys()].filter(c=>!CAT_ORDER.includes(c)).sort((a,b)=>a.localeCompare(b,"ja"));
+  const list=CAT_ORDER.filter(c=>cnt.has(c)).concat(extras);
+  let html='<button class="pill on" data-cat="">すべて<span class="cnt">'+allSongs.length+'</span></button>';
+  list.forEach(c=>{html+='<button class="pill" data-cat="'+esc(c)+'">'+esc(c)+'<span class="cnt">'+cnt.get(c)+'</span></button>'});
+  $("#opt-cats").innerHTML=html;
+  $$("#opt-cats .pill").forEach(b=>b.onclick=()=>{
+    const c=b.dataset.cat;
+    if(!c)cfg.cats.clear();else if(cfg.cats.has(c))cfg.cats.delete(c);else cfg.cats.add(c);
+    $$("#opt-cats .pill").forEach(x=>{const xc=x.dataset.cat;x.classList.toggle("on",xc===""?cfg.cats.size===0:cfg.cats.has(xc))});
+    updatePoolCount();
+  });
+}
+
+function recState(s){const r=quizRecs[s.id];if(!r||!r.last)return "unplayed";return r.last==="ok"?"ok":"ng"}
+function isConsumed(s){const r=quizRecs[s.id];if(!r)return false;return "consumed" in r?Boolean(r.consumed):Boolean(r.last)}
+function updateRecSummary(){
+  let okN=0,ngN=0,consN=0;
+  allSongs.forEach(s=>{const st=recState(s);if(st==="ok")okN++;else if(st==="ng")ngN++;if(isConsumed(s))consN++});
+  $("#rec-summary").innerHTML='残りトラック：<b>'+(allSongs.length-consN)+'</b> / '+allSongs.length+' 曲（消費 '+consN+' ／ <span class="rok">○ '+okN+'</span> ／ <span class="rng">× '+ngN+'</span>）';
+}
+function baseFilteredPool(){
+  return allSongs.filter(s=>{
+    if(cfg.era&&s.era!==cfg.era)return false;
+    if(cfg.diff==="easy"&&s.star>2)return false;
+    if(cfg.diff==="normal"&&s.star>3)return false;
+    if(cfg.cats.size>0&&!s.cats.some(c=>cfg.cats.has(c)))return false;
+    return true;
+  });
+}
+function filteredPool(){
+  const base=baseFilteredPool();
+  if(cfg.hist==="unconsumed")return base.filter(s=>!isConsumed(s));
+  if(cfg.hist==="ng")return base.filter(s=>recState(s)==="ng");
+  return base;
+}
+function updatePoolCount(){
+  const baseN=baseFilteredPool().length;
+  const n=filteredPool().length;
+  const consInScope=baseN-baseFilteredPool().filter(s=>!isConsumed(s)).length;
+  if(cfg.hist==="unconsumed"&&n===0&&baseN>0){
+    $("#pool-info").innerHTML='残りトラック：<b>0</b> / '+baseN+' 曲（すべて消費済み！「🔄 トラックリセット」で戻せます）';
+  }else if(cfg.hist==="unconsumed"){
+    $("#pool-info").innerHTML='残りトラック：<b>'+n+'</b> / '+baseN+' 曲（消費済み '+consInScope+' 曲）';
+  }else{
+    $("#pool-info").innerHTML='出題対象：<b>'+n+'</b> / '+baseN+' 曲';
+  }
+  if(appMode==="solo"){
+    $("#btn-start").textContent="▶ クイズをはじめる";
+    $("#btn-start").disabled=n<1;
+  }else if(mpRole==="host"){
+    $("#btn-start").textContent="▶ 対戦をはじめる（"+players.size+"人）";
+    $("#btn-start").disabled=n<1;
+  }else{
+    $("#btn-start").disabled=true;
+  }
+}
+
+function bindSingle(sel,key,cast){
+  $$(sel+" .pill").forEach(b=>b.onclick=()=>{
+    $$(sel+" .pill").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on");
+    cfg[key]=cast?cast(b.dataset.v):b.dataset.v;
+    updatePoolCount();
+  });
+}
+bindSingle("#opt-mode","mode");
+bindSingle("#opt-cd","cd",Number);
+bindSingle("#opt-qtype","qtype");
+bindSingle("#opt-src","src");
+bindSingle("#opt-era","era");
+bindSingle("#opt-diff","diff");
+bindSingle("#opt-hist","hist");
+bindSingle("#opt-num","num",Number);
+
+$("#se-btn").onclick=()=>{seOn=!seOn;$("#se-btn").classList.toggle("on",seOn);$("#se-btn").textContent=seOn?"🔊 SE ON":"🔇 SE OFF"};
+$("#btn-reset-track").onclick=()=>{
+  if(!confirm("消費済みトラックをすべて未消費に戻しますか？（正解・不正解の記録は残ります）"))return;
+  Object.values(quizRecs).forEach(r=>{if(r&&typeof r==="object")r.consumed=false});
+  saveRecs();updateRecSummary();updatePoolCount();
+};
+$("#btn-reset-rec").onclick=()=>{
+  if(!confirm("これまでの正解・不正解の記録と消費トラックをすべてリセットしますか？"))return;
+  quizRecs={};saveRecs();updateRecSummary();updatePoolCount();
+};
+
+// Tab switching
+function switchAppMode(m){
+  appMode=m;
+  $("#tab-solo").classList.toggle("on",m==="solo");
+  $("#tab-mp").classList.toggle("on",m==="mp");
+  $("#mp-area").classList.toggle("hidden",m==="solo");
+  $("#solo-only-opts").classList.toggle("hidden",m!=="solo");
+  if(m==="solo"){
+    $("#settings-area").classList.remove("hidden");
+  }else{
+    $("#settings-area").classList.toggle("hidden",mpRole!=="host");
+  }
+  updatePoolCount();
+}
+$("#tab-solo").onclick=()=>{if(mpRole!=="none"&&!confirm("部屋から出て1人プレイに切り替えますか？"))return;leaveRoom();switchAppMode("solo")};
+$("#tab-mp").onclick=()=>switchAppMode("mp");
+
+// Audio playback engine
+function stopAllAudio(){
+  activeEngine="none";
+  clearInterval(ytTimer);
+  try{aud.pause();aud.currentTime=0}catch(e){}
+  try{if(ytReady&&ytPlayer&&ytPlayer.stopVideo)ytPlayer.stopVideo()}catch(e){}
+  $("#player-card").classList.remove("playing");
+  $("#prog-bar").style.width="0%";
+  $("#yt-wrap").classList.remove("visible");
+  $("#btn-mv").style.display="none";
+}
+function pauseAudioOnly(){
+  try{if(activeEngine==="audio")aud.pause()}catch(e){}
+  try{if(activeEngine==="yt"&&ytReady&&ytPlayer&&ytPlayer.pauseVideo)ytPlayer.pauseVideo()}catch(e){}
+  $("#player-card").classList.remove("playing");
+}
+function resumeAudioOnly(){
+  try{if(activeEngine==="audio"&&aud.src)aud.play().catch(()=>{})}catch(e){}
+  try{if(activeEngine==="yt"&&ytReady&&ytPlayer&&ytPlayer.playVideo)ytPlayer.playVideo()}catch(e){}
+}
+function playAudioUrl(url){
+  stopAllAudio();
+  activeEngine="audio";
+  aud.volume=(+$("#vol").value)/100;
+  aud.src=url;
+  $("#play-state").textContent="読み込み中…";
+  aud.play().then(()=>{
+    if(activeEngine!=="audio")return;
+    $("#player-card").classList.add("playing");
+    $("#play-state").textContent="再生中 (公式30秒)";
+    onAudioActuallyStarted();
+  }).catch(()=>{
+    if(activeEngine!=="audio")return;
+    $("#play-state").textContent="↻ もう一度で再生";
+    onAudioActuallyStarted();
+  });
+}
+function playYouTubeId(vid,startSec){
+  stopAllAudio();
+  activeEngine="yt";
+  ytStartAt=startSec||0;
+  $("#play-state").textContent="YouTube読込中…";
+  const go=()=>{
+    if(activeEngine!=="yt")return;
+    ytPlayer.setVolume(+$("#vol").value);
+    ytPlayer.loadVideoById({videoId:vid,startSeconds:ytStartAt});
+    clearInterval(ytTimer);
+    ytTimer=setInterval(()=>{
+      if(activeEngine!=="yt"||!ytReady)return;
+      try{const t=ytPlayer.getCurrentTime()||0,d=ytPlayer.getDuration()||90;$("#prog-bar").style.width=Math.min(100,Math.max(0,(t/Math.max(1,d))*100))+"%"}catch(e){}
+    },250);
+  };
+  if(ytReady)go();else ytPending=go;
+}
+async function handleYtError(){
+  if(!curSong)return;
+  if(!ytPlayingFallback){
+    ytPlayingFallback=true;
+    if(curSong.ytId)badYt.add(curSong.ytId);
+    if(curSong.ncopId&&!badYt.has(curSong.ncopId)){playYouTubeId(curSong.ncopId,cfg.src==="yt_chorus"?35:0);return}
+    const pu=await fetchPreviewJsonp(curSong.dzId);
+    if(pu){playAudioUrl(pu);return}
+  }
+  const pu=await fetchPreviewJsonp(curSong.dzId);
+  if(pu){playAudioUrl(pu);return}
+  $("#play-state").textContent="再生制限のため切替";
+}
+aud.addEventListener("timeupdate",()=>{if(activeEngine==="audio"&&aud.duration)$("#prog-bar").style.width=Math.min(100,(aud.currentTime/aud.duration)*100)+"%"});
+aud.addEventListener("ended",()=>{if(activeEngine==="audio"){$("#player-card").classList.remove("playing");$("#play-state").textContent="再生終了"}});
+aud.addEventListener("error",()=>{if(activeEngine==="audio"&&curSong){const vid=(curSong.ytId&&!badYt.has(curSong.ytId))?curSong.ytId:curSong.ncopId;if(vid)playYouTubeId(vid,0)}});
+$("#vol").oninput=()=>{const v=+$("#vol").value;aud.volume=v/100;try{if(ytReady&&ytPlayer&&ytPlayer.setVolume)ytPlayer.setVolume(v)}catch(e){}};
+
+async function startPlaybackFor(song,srcMode){
+  ytPlayingFallback=false;
+  audioStartedAt=0;
+  const sm=srcMode||cfg.src;
+  if(sm==="preview"){
+    $("#play-state").textContent="音源取得中…";
+    const pu=await fetchPreviewJsonp(song.dzId);
+    if(curSong!==song)return;
+    if(pu){playAudioUrl(pu);return}
+    const vid=(song.ytId&&!badYt.has(song.ytId))?song.ytId:song.ncopId;
+    if(vid){playYouTubeId(vid,0);return}
+  }else{
+    const startSec=sm==="yt_chorus"?45:0;
+    const vid=(song.ytId&&!badYt.has(song.ytId))?song.ytId:song.ncopId;
+    if(vid){playYouTubeId(vid,startSec);return}
+    const pu=await fetchPreviewJsonp(song.dzId);
+    if(curSong!==song)return;
+    if(pu){playAudioUrl(pu);return}
+  }
+  onAudioActuallyStarted();
+}
+
+function makeChoices(correct){
+  const pool=allSongs.filter(s=>s.id!==correct.id&&s.animeKey!==correct.animeKey&&s.title!==correct.title);
+  const sameCat=shuffle(pool.filter(s=>s.cats.some(c=>correct.cats.includes(c))));
+  const others=shuffle(pool);
+  const picked=[correct];
+  const usedA=new Set([correct.animeKey]),usedT=new Set([correct.title]);
+  for(const src of [sameCat,others]){
+    for(const s of src){
+      if(picked.length>=4)break;
+      if(usedA.has(s.animeKey)||usedT.has(s.title))continue;
+      usedA.add(s.animeKey);usedT.add(s.title);picked.push(s);
+    }
+  }
+  return shuffle(picked);
+}
+
+function clearCountdown(){countingDown=false;clearTimeout(cdTimer);$("#cd-box").classList.add("hidden")}
+function startBuzzTimer(){
+  clearInterval(buzzTick);
+  qStartMs=audioStartedAt||performance.now();
+  $("#buzz-timer").textContent="0.00s";
+  buzzTick=setInterval(()=>{
+    if((appMode==="solo"&&(buzzed||answered))||(appMode==="mp"&&(mpMyBuzzed||mpRoundDone))){clearInterval(buzzTick);return}
+    $("#buzz-timer").textContent=((performance.now()-qStartMs)/1000).toFixed(2)+"s";
+  },40);
+}
+
+function renderChoicesHtml(choices,qtype,disabled){
+  $("#choices").innerHTML=choices.map((s,i)=>{
+    let main="",sub="";
+    if(qtype==="anime"){main=s.anime;sub=""}
+    else if(qtype==="song"){main=s.title;sub=s.artist}
+    else{main=s.anime;sub=s.title+" / "+s.artist}
+    return '<button class="choice" data-i="'+i+'"'+(disabled?' disabled':'')+'><span class="num">'+(i+1)+'</span><div class="c-main">'+esc(main)+'</div>'+(sub?'<div class="c-sub">'+esc(sub)+'</div>':'')+'</button>';
+  }).join("");
+  $$(".choice").forEach(b=>b.onclick=()=>onChoiceClick(+b.dataset.i));
+}
+
+function runCountdown(sec,runId,onDone){
+  if(sec<=0){onDone();return}
+  countingDown=true;
+  $("#buzz-wrap").classList.add("hidden");
+  $("#choices").classList.add("hidden");
+  $("#cd-box").classList.remove("hidden");
+  $("#play-state").textContent="カウントダウン中";
+  let rem=sec;
+  const step=()=>{
+    if(runId!==qRunId||!countingDown)return;
+    if(rem<=0){clearCountdown();onDone();return}
+    const el=$("#cd-num");
+    el.textContent=String(rem);
+    el.style.animation="none";void el.offsetWidth;el.style.animation="";
+    beepTick();
+    rem--;
+    cdTimer=setTimeout(step,1000);
+  };
+  step();
+}
+
+// ================= SOLO MODE =================
+function startSolo(customList){
+  const pool=customList||filteredPool();
+  if(pool.length<1){alert(cfg.hist==="unconsumed"?"残りトラックがありません。「🔄 トラックリセット」を押してください。":"条件に合う曲がありません。");return}
+  deck=shuffle(pool);
+  totalQ=customList?deck.length:(cfg.num===0?deck.length:Math.min(cfg.num,deck.length));
+  qIdx=0;score=0;combo=0;maxCombo=0;history=[];
+  $("#mode-tabs").classList.add("hidden");
+  $("#scr-start").classList.add("hidden");
+  $("#scr-result").classList.add("hidden");
+  $("#scr-play").classList.remove("hidden");
+  $("#mp-scoreboard").classList.add("hidden");
+  $("#hud-score-box").classList.remove("hidden");
+  $("#hud-combo-box").classList.remove("hidden");
+  $("#hud-remain-box").classList.remove("hidden");
+  loadSoloQuestion();
+}
+
+function loadSoloQuestion(){
+  if(qIdx>=deck.length||(totalQ>0&&qIdx>=totalQ)){showSoloResult();return}
+  const runId=++qRunId;
+  clearCountdown();stopAllAudio();clearInterval(buzzTick);
+  curSong=deck[qIdx];
+  curChoices=makeChoices(curSong);
+  answered=false;buzzed=(cfg.mode!=="buzz");buzzSec=null;audioStartedAt=0;
+
+  $("#hud-q").textContent=(qIdx+1)+" / "+totalQ;
+  $("#hud-score").textContent=score;
+  $("#hud-combo").textContent=combo;
+  $("#hud-remain").textContent=baseFilteredPool().filter(s=>!isConsumed(s)).length;
+  $("#cover-box").classList.remove("revealed");
+  $("#cover-img").src=curSong.thumb||"";
+  $("#ask-meta").style.display="block";
+  $("#buzz-banner").classList.add("hidden");
+  $("#buzz-ranks").classList.add("hidden");
+  $("#reveal-meta").classList.remove("show");
+  $("#btn-next").classList.add("hidden");
+  $("#btn-pass").style.display="inline-flex";
+  $("#btn-buzz").disabled=false;
+  $("#btn-buzz").textContent="🔔 早押しボタン";
+
+  $("#q-prompt").textContent=cfg.qtype==="anime"?"この曲のアニメタイトルは？":cfg.qtype==="song"?"この曲のタイトルは？":"この曲はどれ？";
+  const catText=curSong.cats.slice(0,2).join(" / ");
+  $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"");
+  renderChoicesHtml(curChoices,cfg.qtype,false);
+
+  if(curSong.dzId)fetchPreviewJsonp(curSong.dzId);
+  if(qIdx+1<deck.length&&deck[qIdx+1].dzId)fetchPreviewJsonp(deck[qIdx+1].dzId);
+
+  runCountdown(cfg.cd,runId,()=>{
+    if(runId!==qRunId||answered)return;
+    if(cfg.mode==="buzz"){
+      $("#buzz-wrap").classList.remove("hidden");
+      $("#choices").classList.add("hidden");
+      $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"")+"（分かったら B または → で早押し！）";
+    }else{
+      $("#buzz-wrap").classList.add("hidden");
+      $("#choices").classList.remove("hidden");
+      $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"")+"（キー 1〜4 で解答）";
+    }
+    startPlaybackFor(curSong,cfg.src);
+  });
+}
+
+function triggerSoloBuzz(){
+  if(countingDown||answered||buzzed||!curSong)return;
+  buzzed=true;clearInterval(buzzTick);
+  const baseMs=audioStartedAt||qStartMs||performance.now();
+  buzzSec=Math.max(0,(performance.now()-baseMs)/1000);
+  beepBuzz();pauseAudioOnly();
+  $("#play-state").textContent="早押し中！";
+  $("#buzz-wrap").classList.add("hidden");
+  $("#choices").classList.remove("hidden");
+  const bb=$("#buzz-banner");
+  bb.textContent="⚡ "+buzzSec.toFixed(2)+" 秒で早押し！ 4択から解答してください";
+  bb.classList.remove("hidden");
+}
+
+function answerSolo(choiceIdx){
+  if(answered)return;
+  clearCountdown();answered=true;clearInterval(buzzTick);
+  $("#buzz-wrap").classList.add("hidden");
+  $("#choices").classList.remove("hidden");
+  const chosen=choiceIdx>=0?curChoices[choiceIdx]:null;
+  const ok=Boolean(chosen&&chosen.id===curSong.id);
+  if(ok){score++;combo++;if(combo>maxCombo)maxCombo=combo}else{combo=0}
+  beep(ok);
+
+  const resTag=ok?"ok":(choiceIdx<0?"pass":"ng");
+  const rec=quizRecs[curSong.id]||{ok:0,ng:0,pass:0,last:"",consumed:false,bestSec:null};
+  rec[resTag]=(rec[resTag]||0)+1;rec.last=resTag;rec.consumed=true;
+  if(ok&&buzzSec!==null&&(rec.bestSec===null||buzzSec<rec.bestSec))rec.bestSec=Number(buzzSec.toFixed(2));
+  quizRecs[curSong.id]=rec;saveRecs();
+
+  history.push({song:curSong,ok,buzzSec,winnerName:ok?"自分":""});
+  $("#hud-score").textContent=score;
+  $("#hud-combo").textContent=combo;
+  $("#hud-remain").textContent=baseFilteredPool().filter(s=>!isConsumed(s)).length;
+
+  $$(".choice").forEach((b,i)=>{
+    b.disabled=true;
+    if(curChoices[i].id===curSong.id)b.classList.add("correct");
+    else if(i===choiceIdx)b.classList.add("wrong");
+    else b.classList.add("dim");
+  });
+
+  showRevealCard(curSong,ok?"○ 正解！":(choiceIdx<0?"― パス":"× ざんねん…"),ok,buzzSec!==null?"（⚡ "+buzzSec.toFixed(2)+"秒）":"",null);
+  if(buzzed)resumeAudioOnly();
+  $("#btn-next").textContent=(qIdx+1>=totalQ)?"結果を見る ▶":"次の問題へ ▶";
+  $("#btn-next").classList.remove("hidden");
+}
+
+function showRevealCard(song,verdictText,isOk,suffix,buzzList){
+  $("#cover-box").classList.add("revealed");
+  $("#ask-meta").style.display="none";
+  $("#reveal-meta").classList.add("show");
+  const v=$("#verdict");
+  v.className="verdict "+(isOk?"ok":"ng");
+  v.textContent=verdictText+(suffix||"");
+  const rr=$("#reveal-ranks");
+  if(buzzList&&buzzList.length){
+    rr.innerHTML=buzzList.map((b,i)=>'<span class="br-chip'+(i===0?' win':'')+'">'+(i+1)+'位 '+esc(b.name)+' '+(b.ms/1000).toFixed(2)+'s</span>').join("");
+    rr.classList.remove("hidden");
+  }else rr.classList.add("hidden");
+  $("#ans-song").textContent=song.title+" ／ "+song.artist;
+  $("#ans-anime").textContent="📺 "+song.anime;
+  $("#ans-sub").textContent=song.year+"年・"+song.cats.join(" / ")+"・★"+song.star;
+  let links="";
+  if(song.ytUrl)links+='<a class="btn-sm" href="'+esc(song.ytUrl)+'" target="_blank" rel="noopener">▶ 公式YouTube</a>';
+  if(song.ncopUrl)links+='<a class="btn-sm" href="'+esc(song.ncopUrl)+'" target="_blank" rel="noopener">🎬 ノンクレOP</a>';
+  $("#ans-links").innerHTML=links;
+  if(activeEngine==="yt")$("#btn-mv").style.display="inline-flex";
+  $("#btn-pass").style.display="none";
+}
+
+function showSoloResult(){
+  qRunId++;clearCountdown();clearInterval(buzzTick);stopAllAudio();
+  $("#scr-play").classList.add("hidden");
+  $("#scr-result").classList.remove("hidden");
+  $("#res-podium").classList.add("hidden");
+  const n=history.length,pct=n?Math.round(score*100/n):0;
+  $("#res-rank").textContent=pct>=90?"S":pct>=70?"A":pct>=50?"B":"C";
+  $("#res-score").textContent=score+" / "+n+" 問正解";
+  const okT=history.filter(h=>h.ok&&h.buzzSec!==null).map(h=>h.buzzSec);
+  const tStr=okT.length?(" ／ 平均早押し "+(okT.reduce((a,b)=>a+b,0)/okT.length).toFixed(2)+"秒（最速 "+Math.min(...okT).toFixed(2)+"秒）"):"";
+  $("#res-sub").textContent="正解率 "+pct+"% ／ 最大連続正解 "+maxCombo+" 問"+tStr;
+  const wrongs=history.filter(h=>!h.ok).map(h=>h.song);
+  $("#btn-retry-wrong").style.display=wrongs.length?"inline-flex":"none";
+  $("#btn-retry-wrong").onclick=()=>startSolo(wrongs);
+  $("#btn-again").style.display="inline-flex";
+  renderResultHist(history);
+}
+
+function renderResultHist(list){
+  $("#res-hist").innerHTML=list.map((h,i)=>(
+    '<div class="h-row">'+
+      '<div class="h-mark '+(h.ok?'ok':'ng')+'">'+(h.ok?'○':'×')+'</div>'+
+      '<img class="h-thumb" src="'+esc(h.song.thumb)+'" alt="">'+
+      '<div class="h-info">'+
+        '<div class="h-t">'+(i+1)+'. '+esc(h.song.anime)+' — '+esc(h.song.title)+'</div>'+
+        '<div class="h-s">'+esc(h.song.artist)+'（'+esc(h.song.year)+'年）'+(h.winnerName?' ／ 正解：'+esc(h.winnerName):'')+'</div>'+
+      '</div>'+
+      (h.buzzSec!==null&&h.buzzSec!==undefined?'<span class="h-time">⚡ '+Number(h.buzzSec).toFixed(2)+'s</span>':'')+
+      (h.song.ytUrl?'<a class="btn-sm" href="'+esc(h.song.ytUrl)+'" target="_blank" rel="noopener">▶ YT</a>':'')+
+    '</div>'
+  )).join("");
+}
+
+// ================= MULTIPLAYER (LOCAL-TIMED FAIR BUZZER) =================
+function genRoomCode(){
+  const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s="AQ";for(let i=0;i<5;i++)s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+function setMpStatus(t){$("#mp-status").textContent=t||""}
+function renderLobbyMembers(){
+  const arr=[...players.values()];
+  $("#member-cnt").textContent=arr.length;
+  $("#member-list").innerHTML=arr.map(p=>(
+    '<span class="pchip'+(p.isHost?' host':'')+(p.id===myPeerId?' me':'')+'">'+(p.isHost?'👑 ':'👤 ')+esc(p.name)+(p.id===myPeerId?'（自分）':'')+'</span>'
+  )).join("");
+  updatePoolCount();
+}
+function renderScoreboard(){
+  const arr=[...players.values()].sort((a,b)=>b.score-a.score);
+  $("#mp-scoreboard").innerHTML=arr.map(p=>(
+    '<div class="sb-item'+(p.id===mpActiveResponder?' active':'')+(p.id===myPeerId?' me':'')+'">'+
+      '<span>'+(p.isHost?'👑 ':'')+esc(p.name)+'</span>'+
+      '<span class="sb-pts">'+p.score+'pt</span>'+
+    '</div>'
+  )).join("");
+}
+function broadcast(msg){
+  conns.forEach(c=>{try{if(c.open)c.send(msg)}catch(e){}});
+}
+function sendToHost(msg){
+  if(mpRole==="host")hostHandleMsg(myPeerId,msg);
+  else if(hostConn&&hostConn.open)hostConn.send(msg);
+}
+
+function createRoom(){
+  if(typeof Peer==="undefined"){alert("通信ライブラリを読み込めませんでした。ページを再読み込みしてください。");return}
+  myName=($("#host-name").value||"").trim()||"ホスト";
+  roomId=genRoomCode();
+  setMpStatus("部屋を作成中…");
+  if(peer)try{peer.destroy()}catch(e){}
+  peer=new Peer(roomId,{debug:0});
+  peer.on("open",id=>{
+    myPeerId=id;mpRole="host";
+    conns.clear();players.clear();
+    players.set(id,{id,name:myName,score:0,isHost:true});
+    const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(id);
+    $("#invite-url").textContent=invUrl;
+    $("#invite-box").classList.remove("hidden");
+    $("#lobby-title").textContent="🏠 ルーム "+id+"（あなたがホスト）";
+    $("#lobby-note").textContent="下の設定を選んで「▶ 対戦をはじめる」を押すと全員同時に始まります。";
+    $("#mp-entry").classList.add("hidden");
+    $("#mp-lobby").classList.remove("hidden");
+    $("#settings-area").classList.remove("hidden");
+    setMpStatus("");
+    renderLobbyMembers();
+  });
+  peer.on("connection",conn=>{
+    conn.on("open",()=>{conns.set(conn.peer,conn)});
+    conn.on("data",data=>hostHandleMsg(conn.peer,data));
+    conn.on("close",()=>{
+      conns.delete(conn.peer);players.delete(conn.peer);
+      renderLobbyMembers();renderScoreboard();
+      broadcast({type:"players",players:[...players.values()]});
+    });
+  });
+  peer.on("error",err=>{setMpStatus("通信エラー："+(err.type||err.message))});
+}
+
+function joinRoom(){
+  if(typeof Peer==="undefined"){alert("通信ライブラリを読み込めませんでした。");return}
+  myName=($("#guest-name").value||"").trim()||("プレイヤー"+Math.floor(Math.random()*90+10));
+  const code=($("#join-code").value||"").trim().toUpperCase();
+  if(!code){alert("ルームコードを入力してください");return}
+  roomId=code;
+  setMpStatus("部屋 "+code+" へ接続中…");
+  if(peer)try{peer.destroy()}catch(e){}
+  peer=new Peer({debug:0});
+  peer.on("open",id=>{
+    myPeerId=id;mpRole="guest";
+    hostConn=peer.connect(code,{reliable:true});
+    hostConn.on("open",()=>{
+      hostConn.send({type:"hello",name:myName});
+      $("#lobby-title").textContent="🚪 ルーム "+code+" に参加中";
+      $("#invite-box").classList.add("hidden");
+      $("#lobby-note").textContent="ホストが「対戦をはじめる」を押すまでお待ちください…";
+      $("#mp-entry").classList.add("hidden");
+      $("#mp-lobby").classList.remove("hidden");
+      $("#settings-area").classList.add("hidden");
+      setMpStatus("");
+    });
+    hostConn.on("data",data=>guestHandleMsg(data));
+    hostConn.on("close",()=>{setMpStatus("ホストとの接続が切れました");leaveRoom()});
+    hostConn.on("error",err=>{setMpStatus("接続エラー："+(err.type||err.message))});
+  });
+  peer.on("error",err=>{setMpStatus("部屋が見つかりません（"+(err.type||err.message)+"）")});
+}
+
+function leaveRoom(){
+  clearTimeout(mpJudgeTimer);
+  try{if(hostConn)hostConn.close()}catch(e){}
+  conns.forEach(c=>{try{c.close()}catch(e){}});
+  conns.clear();hostConn=null;players.clear();
+  try{if(peer)peer.destroy()}catch(e){}
+  peer=null;mpRole="none";roomId="";
+  $("#mp-entry").classList.remove("hidden");
+  $("#mp-lobby").classList.add("hidden");
+  if(appMode==="mp")$("#settings-area").classList.add("hidden");
+  updatePoolCount();
+}
+
+$("#btn-create-room").onclick=createRoom;
+$("#btn-join-room").onclick=joinRoom;
+$("#btn-leave-room").onclick=leaveRoom;
+$("#btn-copy-invite").onclick=()=>{
+  const u=$("#invite-url").textContent;
+  navigator.clipboard.writeText(u).then(()=>{$("#btn-copy-invite").textContent="✅ コピーしました！";setTimeout(()=>$("#btn-copy-invite").textContent="📋 招待URLをコピー",1800)}).catch(()=>prompt("コピーして送ってください",u));
+};
+
+// Host game logic
+function startMpMatch(){
+  const pool=filteredPool();
+  if(pool.length<1){alert("残りトラックがありません。「🔄 トラックリセット」を押してください。");return}
+  deck=shuffle(pool);
+  totalQ=cfg.num===0?deck.length:Math.min(cfg.num,deck.length);
+  qIdx=0;history=[];
+  players.forEach(p=>p.score=0);
+  broadcast({type:"players",players:[...players.values()]});
+  hostSendQuestion();
+}
+
+function hostSendQuestion(){
+  if(qIdx>=deck.length||qIdx>=totalQ){
+    const ranking=[...players.values()].sort((a,b)=>b.score-a.score);
+    const payload={type:"match_end",ranking,history};
+    broadcast(payload);
+    guestHandleMsg(payload);
+    return;
+  }
+  const song=deck[qIdx];
+  const choices=makeChoices(song);
+  // Mark consumed on host so track consumption applies across matches
+  const rec=quizRecs[song.id]||{ok:0,ng:0,pass:0,last:"",consumed:false,bestSec:null};
+  rec.consumed=true;quizRecs[song.id]=rec;saveRecs();
+
+  mpBuzzes=[];mpTriedIds=new Set();mpActiveResponder=null;mpRoundDone=false;clearTimeout(mpJudgeTimer);
+  const msg={
+    type:"question",qNum:qIdx+1,totalQ,song,choices,
+    qtype:cfg.qtype,src:cfg.src,cd:cfg.cd,
+    remain:baseFilteredPool().filter(s=>!isConsumed(s)).length,
+    players:[...players.values()]
+  };
+  broadcast(msg);
+  guestHandleMsg(msg);
+}
+
+function hostHandleMsg(fromId,msg){
+  if(!msg||!msg.type)return;
+  if(msg.type==="hello"){
+    players.set(fromId,{id:fromId,name:String(msg.name||"ゲスト").slice(0,16),score:0,isHost:false});
+    renderLobbyMembers();
+    broadcast({type:"players",players:[...players.values()]});
+    return;
+  }
+  if(msg.type==="buzz"){
+    if(mpRoundDone||mpActiveResponder||mpTriedIds.has(fromId))return;
+    if(mpBuzzes.some(b=>b.id===fromId))return;
+    const p=players.get(fromId);
+    const ms=Math.max(0,Math.min(120000,Number(msg.ms)||0));
+    mpBuzzes.push({id:fromId,name:p?p.name:"?",ms});
+    mpBuzzes.sort((a,b)=>a.ms-b.ms);
+    // Notify everyone that someone buzzed and measurement comparison is running
+    const jMsg={type:"judging",buzzes:mpBuzzes.slice()};
+    broadcast(jMsg);guestHandleMsg(jMsg);
+    // Wait BUZZ_WINDOW_MS so slower network peers' local reaction times arrive fairly
+    const eligibleCount=[...players.keys()].filter(id=>!mpTriedIds.has(id)).length;
+    if(mpBuzzes.length>=eligibleCount){
+      clearTimeout(mpJudgeTimer);hostPickResponder();
+    }else if(!mpJudgeTimer){
+      mpJudgeTimer=setTimeout(hostPickResponder,BUZZ_WINDOW_MS);
+    }
+    return;
+  }
+  if(msg.type==="answer"){
+    if(mpRoundDone||fromId!==mpActiveResponder)return;
+    const choiceIdx=Number(msg.choiceIdx);
+    const correctIdx=curChoices.findIndex(c=>c.id===curSong.id);
+    const ok=(choiceIdx===correctIdx);
+    const p=players.get(fromId);
+    const winnerBuzz=mpBuzzes.find(b=>b.id===fromId);
+    if(ok){
+      if(p)p.score++;
+      mpRoundDone=true;mpActiveResponder=null;
+      history.push({song:curSong,ok:true,buzzSec:winnerBuzz?winnerBuzz.ms/1000:null,winnerName:p?p.name:""});
+      const rMsg={
+        type:"reveal",ok:true,byId:fromId,byName:p?p.name:"",choiceIdx,correctIdx,
+        buzzes:mpBuzzes.slice(),players:[...players.values()]
+      };
+      broadcast(rMsg);guestHandleMsg(rMsg);
+    }else{
+      mpTriedIds.add(fromId);
+      // Relay answer right to the next fastest buzzer if any!
+      const nextB=mpBuzzes.find(b=>!mpTriedIds.has(b.id));
+      if(nextB){
+        mpActiveResponder=nextB.id;
+        const relayMsg={
+          type:"responder",winnerId:nextB.id,winnerName:nextB.name,winnerMs:nextB.ms,
+          buzzes:mpBuzzes.slice(),wrongBy:p?p.name:"",wrongChoiceIdx:choiceIdx
+        };
+        broadcast(relayMsg);guestHandleMsg(relayMsg);
+      }else{
+        mpRoundDone=true;mpActiveResponder=null;
+        history.push({song:curSong,ok:false,buzzSec:winnerBuzz?winnerBuzz.ms/1000:null,winnerName:""});
+        const rMsg={
+          type:"reveal",ok:false,byId:fromId,byName:p?p.name:"",choiceIdx,correctIdx,
+          buzzes:mpBuzzes.slice(),players:[...players.values()]
+        };
+        broadcast(rMsg);guestHandleMsg(rMsg);
+      }
+    }
+  }
+}
+
+function hostPickResponder(){
+  mpJudgeTimer=null;
+  if(mpRoundDone)return;
+  mpBuzzes.sort((a,b)=>a.ms-b.ms);
+  const top=mpBuzzes.find(b=>!mpTriedIds.has(b.id));
+  if(!top)return;
+  mpActiveResponder=top.id;
+  const msg={type:"responder",winnerId:top.id,winnerName:top.name,winnerMs:top.ms,buzzes:mpBuzzes.slice()};
+  broadcast(msg);guestHandleMsg(msg);
+}
+
+function hostRevealPass(){
+  if(mpRole!=="host"||mpRoundDone)return;
+  clearTimeout(mpJudgeTimer);mpRoundDone=true;mpActiveResponder=null;
+  const correctIdx=curChoices.findIndex(c=>c.id===curSong.id);
+  history.push({song:curSong,ok:false,buzzSec:null,winnerName:""});
+  const rMsg={type:"reveal",ok:false,byId:"",byName:"",choiceIdx:-1,correctIdx,buzzes:mpBuzzes.slice(),players:[...players.values()]};
+  broadcast(rMsg);guestHandleMsg(rMsg);
+}
+
+// Guest (and Host local UI) message handler
+function guestHandleMsg(msg){
+  if(!msg||!msg.type)return;
+  if(msg.type==="players"){
+    players.clear();
+    (msg.players||[]).forEach(p=>players.set(p.id,p));
+    renderLobbyMembers();renderScoreboard();
+    return;
+  }
+  if(msg.type==="question"){
+    if(msg.players){players.clear();msg.players.forEach(p=>players.set(p.id,p))}
+    const runId=++qRunId;
+    clearCountdown();stopAllAudio();clearInterval(buzzTick);
+    curSong=msg.song;curChoices=msg.choices;
+    mpMyBuzzed=false;mpRoundDone=false;mpActiveResponder=null;audioStartedAt=0;
+
+    $("#mode-tabs").classList.add("hidden");
+    $("#scr-start").classList.add("hidden");
+    $("#scr-result").classList.add("hidden");
+    $("#scr-play").classList.remove("hidden");
+    $("#mp-scoreboard").classList.remove("hidden");
+    $("#hud-score-box").classList.add("hidden");
+    $("#hud-combo-box").classList.add("hidden");
+    $("#hud-remain-box").classList.remove("hidden");
+    $("#btn-finish-now").style.display=(mpRole==="host")?"inline-flex":"none";
+
+    $("#hud-q").textContent=msg.qNum+" / "+msg.totalQ;
+    $("#hud-remain").textContent=msg.remain;
+    renderScoreboard();
+
+    $("#cover-box").classList.remove("revealed");
+    $("#cover-img").src=curSong.thumb||"";
+    $("#ask-meta").style.display="block";
+    $("#buzz-banner").classList.add("hidden");
+    $("#buzz-ranks").classList.add("hidden");
+    $("#reveal-meta").classList.remove("show");
+    $("#btn-next").classList.add("hidden");
+    $("#btn-pass").style.display=(mpRole==="host")?"inline-flex":"none";
+    $("#btn-pass").textContent="⏭ 答えを見る（パス）";
+    $("#btn-buzz").disabled=false;
+    $("#btn-buzz").textContent="🔔 早押しボタン";
+    $("#buzz-help").innerHTML="キーボード <b>B</b> または <b>→</b> でも押せます（ローカル計測で公平勝負！）";
+
+    $("#q-prompt").textContent=msg.qtype==="anime"?"この曲のアニメタイトルは？":msg.qtype==="song"?"この曲のタイトルは？":"この曲はどれ？";
+    const catText=(curSong.cats||[]).slice(0,2).join(" / ");
+    $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"");
+    renderChoicesHtml(curChoices,msg.qtype,true);
+
+    if(curSong.dzId)fetchPreviewJsonp(curSong.dzId);
+
+    runCountdown(msg.cd,runId,()=>{
+      if(runId!==qRunId||mpRoundDone)return;
+      $("#buzz-wrap").classList.remove("hidden");
+      $("#choices").classList.add("hidden");
+      startPlaybackFor(curSong,msg.src);
+    });
+    return;
+  }
+  if(msg.type==="judging"){
+    const bb=$("#buzz-banner");
+    bb.textContent="⚡ 早押し発生！全員のローカル計測タイムを比較中…";
+    bb.classList.remove("hidden");
+    renderBuzzRanks(msg.buzzes);
+    return;
+  }
+  if(msg.type==="responder"){
+    mpActiveResponder=msg.winnerId;
+    clearInterval(buzzTick);
+    pauseAudioOnly();
+    renderScoreboard();
+    renderBuzzRanks(msg.buzzes);
+    $("#buzz-wrap").classList.add("hidden");
+    $("#choices").classList.remove("hidden");
+    const isMe=(msg.winnerId===myPeerId);
+    if(isMe)beepBuzz();
+    const bb=$("#buzz-banner");
+    const prefix=msg.wrongBy?("× "+msg.wrongBy+" さん不正解 → 解答権リレー！ "):"";
+    bb.textContent=prefix+"⚡ "+msg.winnerName+" さんが解答権を獲得！（"+(msg.winnerMs/1000).toFixed(2)+"秒）"+(isMe?" ← あなたの番！":"");
+    bb.classList.remove("hidden");
+    $("#play-state").textContent=isMe?"あなたの解答番！":msg.winnerName+" さんが解答中…";
+    $$(".choice").forEach((b,i)=>{
+      if(msg.wrongChoiceIdx===i)b.classList.add("wrong");
+      b.disabled=!isMe||b.classList.contains("wrong");
+    });
+    return;
+  }
+  if(msg.type==="reveal"){
+    mpRoundDone=true;mpActiveResponder=null;clearInterval(buzzTick);clearCountdown();
+    if(msg.players){players.clear();msg.players.forEach(p=>players.set(p.id,p))}
+    renderScoreboard();
+    $("#buzz-wrap").classList.add("hidden");
+    $("#choices").classList.remove("hidden");
+    beep(msg.ok);
+    $$(".choice").forEach((b,i)=>{
+      b.disabled=true;
+      if(i===msg.correctIdx)b.classList.add("correct");
+      else if(i===msg.choiceIdx)b.classList.add("wrong");
+      else b.classList.add("dim");
+    });
+    const vText=msg.ok?("○ "+msg.byName+" さん正解！（+1pt）"):(msg.byName?("× "+msg.byName+" さん不正解…"):"― パス（答え発表）");
+    showRevealCard(curSong,vText,msg.ok,"",msg.buzzes);
+    resumeAudioOnly();
+    if(mpRole==="host"){
+      $("#btn-next").textContent=(qIdx+1>=totalQ)?"結果を見る ▶":"次の問題へ ▶";
+      $("#btn-next").classList.remove("hidden");
+    }
+    return;
+  }
+  if(msg.type==="match_end"){
+    qRunId++;clearCountdown();clearInterval(buzzTick);stopAllAudio();
+    $("#scr-play").classList.add("hidden");
+    $("#scr-result").classList.remove("hidden");
+    const ranking=msg.ranking||[];
+    const top=ranking[0];
+    $("#res-rank").textContent="👑";
+    $("#res-score").textContent=top?("優勝："+top.name+"（"+top.score+"pt）"):"対戦終了";
+    $("#res-sub").textContent="全 "+(msg.history||[]).length+" 問の結果";
+    const pod=$("#res-podium");
+    pod.innerHTML=ranking.map((p,i)=>(
+      '<div class="pod-card'+(i===0?' p1':'')+'"><div class="pod-rank">'+(i+1)+'位</div><div class="pod-name">'+esc(p.name)+'</div><div class="pod-pts">'+p.score+' pt</div></div>'
+    )).join("");
+    pod.classList.remove("hidden");
+    $("#btn-retry-wrong").style.display="none";
+    $("#btn-again").style.display=(mpRole==="host")?"inline-flex":"none";
+    renderResultHist(msg.history||[]);
+  }
+}
+
+function renderBuzzRanks(list){
+  const el=$("#buzz-ranks");
+  if(!list||!list.length){el.classList.add("hidden");return}
+  el.innerHTML=list.map((b,i)=>'<span class="br-chip'+(i===0?' win':'')+'">'+(i+1)+'位 '+esc(b.name)+' '+(b.ms/1000).toFixed(2)+'s</span>').join("");
+  el.classList.remove("hidden");
+}
+
+function triggerMpBuzz(){
+  if(countingDown||mpRoundDone||mpMyBuzzed||mpActiveResponder||!curSong)return;
+  mpMyBuzzed=true;clearInterval(buzzTick);
+  const baseMs=audioStartedAt||qStartMs||performance.now();
+  const elapsedMs=Math.max(0,Math.round(performance.now()-baseMs));
+  beepBuzz();pauseAudioOnly();
+  $("#btn-buzz").disabled=true;
+  $("#btn-buzz").textContent="⚡ "+(elapsedMs/1000).toFixed(2)+"秒 送信済み";
+  $("#play-state").textContent="判定待ち…";
+  sendToHost({type:"buzz",ms:elapsedMs});
+}
+
+// Unified click / key handlers
+function onChoiceClick(i){
+  if(appMode==="solo")answerSolo(i);
+  else if(mpActiveResponder===myPeerId&&!mpRoundDone)sendToHost({type:"answer",choiceIdx:i});
+}
+
+$("#btn-start").onclick=()=>{if(appMode==="solo")startSolo();else if(mpRole==="host")startMpMatch()};
+$("#btn-buzz").onclick=()=>{if(appMode==="solo")triggerSoloBuzz();else triggerMpBuzz()};
+$("#btn-pass").onclick=()=>{if(appMode==="solo")answerSolo(-1);else if(mpRole==="host")hostRevealPass()};
+$("#btn-next").onclick=()=>{if(appMode==="solo"){qIdx++;loadSoloQuestion()}else if(mpRole==="host"){qIdx++;hostSendQuestion()}};
+$("#btn-replay").onclick=()=>{
+  if(activeEngine==="audio"){aud.currentTime=0;aud.play().catch(()=>{})}
+  else if(activeEngine==="yt"&&ytReady){ytPlayer.seekTo(ytStartAt,true);ytPlayer.playVideo()}
+  else if(curSong)startPlaybackFor(curSong,cfg.src);
+};
+$("#btn-seek").onclick=()=>{
+  if(activeEngine==="audio"&&aud.duration)aud.currentTime=Math.min(aud.duration-2,aud.currentTime+10);
+  else if(activeEngine==="yt"&&ytReady){ytPlayer.seekTo((ytPlayer.getCurrentTime()||0)+15,true);ytPlayer.playVideo()}
+};
+$("#btn-mv").onclick=()=>{const w=$("#yt-wrap"),sh=!w.classList.contains("visible");w.classList.toggle("visible",sh);$("#btn-mv").textContent=sh?"📺 動画を隠す":"📺 動画を表示"};
+$("#btn-finish-now").onclick=()=>{
+  if(appMode==="solo"){if(history.length)showSoloResult();else goHome()}
+  else if(mpRole==="host"){totalQ=qIdx;hostSendQuestion()}
+};
+$("#btn-home").onclick=goHome;
+$("#btn-res-home").onclick=goHome;
+$("#btn-again").onclick=()=>{if(appMode==="solo")startSolo();else if(mpRole==="host")startMpMatch()};
+
+function goHome(){
+  qRunId++;clearCountdown();clearInterval(buzzTick);stopAllAudio();
+  $("#scr-play").classList.add("hidden");
+  $("#scr-result").classList.add("hidden");
+  $("#scr-start").classList.remove("hidden");
+  $("#mode-tabs").classList.remove("hidden");
+  updateRecSummary();updatePoolCount();
+}
+
+document.addEventListener("keydown",e=>{
+  if($("#scr-play").classList.contains("hidden"))return;
+  if(e.target&&["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName))return;
+  if(countingDown)return;
+  if(appMode==="solo"){
+    if(!answered&&!buzzed&&(e.key==="b"||e.key==="B"||e.key==="ArrowRight")){e.preventDefault();triggerSoloBuzz();return}
+    if(!answered&&buzzed&&["1","2","3","4"].includes(e.key)){answerSolo(Number(e.key)-1);return}
+    if(answered&&(e.key==="Enter"||e.key===" ")){e.preventDefault();qIdx++;loadSoloQuestion();return}
+  }else{
+    if(!mpRoundDone&&!mpMyBuzzed&&!mpActiveResponder&&(e.key==="b"||e.key==="B"||e.key==="ArrowRight")){e.preventDefault();triggerMpBuzz();return}
+    if(!mpRoundDone&&mpActiveResponder===myPeerId&&["1","2","3","4"].includes(e.key)){
+      const btn=$$(".choice")[Number(e.key)-1];
+      if(btn&&!btn.disabled)sendToHost({type:"answer",choiceIdx:Number(e.key)-1});
+      return;
+    }
+    if(mpRoundDone&&mpRole==="host"&&(e.key==="Enter"||e.key===" ")){e.preventDefault();qIdx++;hostSendQuestion();return}
+  }
+  if(e.key==="r"||e.key==="R")$("#btn-replay").click();
+});
+
+initData();
+</script>
+</body>
+</html>
