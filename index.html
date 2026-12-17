@@ -510,7 +510,7 @@ body{
 <div id="yt-wrap"><div id="yt-player"></div></div>
 <audio id="aud" preload="auto"></audio>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 const CAT_ORDER=["学園物","ラブコメ","バトル・アクション","異世界・転生","ファンタジー","日常・コメディ","音楽・アイドル","スポーツ","ロボット・メカ","ミステリー・サスペンス","SF","ホラー・ダーク","青春・ドラマ"];
 const $=s=>document.querySelector(s);
@@ -533,15 +533,15 @@ let previewCache=new Map(),badYt=new Set();
 let activeEngine="none",ytPlayer=null,ytReady=false,ytPending=null,ytTimer=null,ytStartAt=0,ytPlayingFallback=false;
 let aud=$("#aud");
 
-// Multiplayer state (PeerJS WebRTC)
-let peer=null,myPeerId="",myName="",roomId="";
-let hostConn=null; // guest -> host
-let conns=new Map(); // host: peerId -> DataConnection
-let players=new Map(); // peerId -> {id, name, score, isHost}
+// Multiplayer state (Fast WebSocket MQTT with automatic broker fallback)
+const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt"];
+let mqttClient=null,myPeerId="",myName="",roomId="",roomTopic="";
+let joinRetryTimer=null,joinTimeoutTimer=null;
+let players=new Map(); // clientId -> {id, name, score, isHost}
 let mpBuzzes=[]; // [{id, name, ms}]
 let mpTriedIds=new Set();
 let mpJudgeTimer=null;
-let mpActiveResponder=null; // peerId with answer right
+let mpActiveResponder=null; // clientId with answer right
 let mpMyBuzzed=false;
 let mpRoundDone=false;
 
@@ -1130,92 +1130,152 @@ function renderScoreboard(){
   )).join("");
 }
 function broadcast(msg){
-  conns.forEach(c=>{try{if(c.open)c.send(msg)}catch(e){}});
+  if(!mqttClient||!mqttClient.connected||!roomTopic)return;
+  try{mqttClient.publish(roomTopic,JSON.stringify(Object.assign({from:myPeerId,role:"host"},msg)))}catch(e){}
 }
 function sendToHost(msg){
-  if(mpRole==="host")hostHandleMsg(myPeerId,msg);
-  else if(hostConn&&hostConn.open)hostConn.send(msg);
+  if(mpRole==="host"){hostHandleMsg(myPeerId,msg);return}
+  if(!mqttClient||!mqttClient.connected||!roomTopic)return;
+  try{mqttClient.publish(roomTopic,JSON.stringify(Object.assign({from:myPeerId,role:"guest"},msg)))}catch(e){}
+}
+
+function connectMqttBroker(onConnected,onAllFailed){
+  if(typeof mqtt==="undefined"){onAllFailed("通信ライブラリを読み込めませんでした。再読み込みしてください。");return}
+  let idx=0;
+  const tryNext=()=>{
+    if(idx>=BROKERS.length){onAllFailed("通信サーバーに接続できませんでした。少し時間をおいてお試しください。");return}
+    const url=BROKERS[idx++];
+    let settled=false;
+    const cid="aq_"+Math.random().toString(36).slice(2,10);
+    let cl=null;
+    try{
+      cl=mqtt.connect(url,{clientId:cid,clean:true,connectTimeout:4000,reconnectPeriod:2000});
+    }catch(e){tryNext();return}
+    const guard=setTimeout(()=>{
+      if(settled)return;
+      settled=true;
+      try{cl.end(true)}catch(e){}
+      tryNext();
+    },4200);
+    cl.on("connect",()=>{
+      if(settled)return;
+      settled=true;clearTimeout(guard);
+      mqttClient=cl;
+      onConnected(cl,cid);
+    });
+    cl.on("error",()=>{
+      if(settled)return;
+      settled=true;clearTimeout(guard);
+      try{cl.end(true)}catch(e){}
+      tryNext();
+    });
+  };
+  tryNext();
 }
 
 function createRoom(){
-  if(typeof Peer==="undefined"){alert("通信ライブラリを読み込めませんでした。ページを再読み込みしてください。");return}
+  leaveRoom(true);
   myName=($("#host-name").value||"").trim()||"ホスト";
   roomId=genRoomCode();
+  roomTopic="anisonquiz/ryoevo9/v1/room/"+roomId;
   setMpStatus("部屋を作成中…");
-  if(peer)try{peer.destroy()}catch(e){}
-  peer=new Peer(roomId,{debug:0});
-  peer.on("open",id=>{
-    myPeerId=id;mpRole="host";
-    conns.clear();players.clear();
-    players.set(id,{id,name:myName,score:0,isHost:true});
-    const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(id);
-    $("#invite-url").textContent=invUrl;
-    $("#invite-box").classList.remove("hidden");
-    $("#lobby-title").textContent="🏠 ルーム "+id+"（あなたがホスト）";
-    $("#lobby-note").textContent="下の設定を選んで「▶ 対戦をはじめる」を押すと全員同時に始まります。";
-    $("#mp-entry").classList.add("hidden");
-    $("#mp-lobby").classList.remove("hidden");
-    $("#settings-area").classList.remove("hidden");
-    setMpStatus("");
-    renderLobbyMembers();
-  });
-  peer.on("connection",conn=>{
-    conn.on("open",()=>{conns.set(conn.peer,conn)});
-    conn.on("data",data=>hostHandleMsg(conn.peer,data));
-    conn.on("close",()=>{
-      conns.delete(conn.peer);players.delete(conn.peer);
-      renderLobbyMembers();renderScoreboard();
-      broadcast({type:"players",players:[...players.values()]});
+  connectMqttBroker((cl,cid)=>{
+    myPeerId=cid;mpRole="host";
+    players.clear();
+    players.set(cid,{id:cid,name:myName,score:0,isHost:true});
+    cl.subscribe(roomTopic,err=>{
+      if(err){setMpStatus("部屋の初期化に失敗しました");leaveRoom(true);return}
+      cl.on("message",(topic,payload)=>{
+        if(topic!==roomTopic)return;
+        try{
+          const data=JSON.parse(payload.toString());
+          if(!data||data.from===myPeerId)return;
+          if(data.role==="guest")hostHandleMsg(data.from,data);
+        }catch(e){}
+      });
+      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId);
+      $("#invite-url").textContent=invUrl;
+      $("#invite-box").classList.remove("hidden");
+      $("#lobby-title").textContent="🏠 ルーム "+roomId+"（あなたがホスト）";
+      $("#lobby-note").textContent="下の設定を選んで「▶ 対戦をはじめる」を押すと全員同時に始まります。";
+      $("#mp-entry").classList.add("hidden");
+      $("#mp-lobby").classList.remove("hidden");
+      $("#settings-area").classList.remove("hidden");
+      setMpStatus("");
+      renderLobbyMembers();
     });
-  });
-  peer.on("error",err=>{setMpStatus("通信エラー："+(err.type||err.message))});
+  },errMsg=>setMpStatus(errMsg));
 }
 
 function joinRoom(){
-  if(typeof Peer==="undefined"){alert("通信ライブラリを読み込めませんでした。");return}
-  myName=($("#guest-name").value||"").trim()||("プレイヤー"+Math.floor(Math.random()*90+10));
   const code=($("#join-code").value||"").trim().toUpperCase();
   if(!code){alert("ルームコードを入力してください");return}
+  leaveRoom(true);
+  myName=($("#guest-name").value||"").trim()||("プレイヤー"+Math.floor(Math.random()*90+10));
   roomId=code;
+  roomTopic="anisonquiz/ryoevo9/v1/room/"+roomId;
   setMpStatus("部屋 "+code+" へ接続中…");
-  if(peer)try{peer.destroy()}catch(e){}
-  peer=new Peer({debug:0});
-  peer.on("open",id=>{
-    myPeerId=id;mpRole="guest";
-    hostConn=peer.connect(code,{reliable:true});
-    hostConn.on("open",()=>{
-      hostConn.send({type:"hello",name:myName});
-      $("#lobby-title").textContent="🚪 ルーム "+code+" に参加中";
-      $("#invite-box").classList.add("hidden");
-      $("#lobby-note").textContent="ホストが「対戦をはじめる」を押すまでお待ちください…";
-      $("#mp-entry").classList.add("hidden");
-      $("#mp-lobby").classList.remove("hidden");
-      $("#settings-area").classList.add("hidden");
-      setMpStatus("");
+  connectMqttBroker((cl,cid)=>{
+    myPeerId=cid;mpRole="guest";
+    let joined=false;
+    cl.subscribe(roomTopic,err=>{
+      if(err){setMpStatus("接続に失敗しました");leaveRoom(true);return}
+      cl.on("message",(topic,payload)=>{
+        if(topic!==roomTopic)return;
+        try{
+          const data=JSON.parse(payload.toString());
+          if(!data||data.from===myPeerId)return;
+          if(data.role==="host"){
+            if(!joined&&data.type==="players"){
+              joined=true;
+              clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
+              $("#lobby-title").textContent="🚪 ルーム "+code+" に参加中";
+              $("#invite-box").classList.add("hidden");
+              $("#lobby-note").textContent="ホストが「対戦をはじめる」を押すまでお待ちください…";
+              $("#mp-entry").classList.add("hidden");
+              $("#mp-lobby").classList.remove("hidden");
+              $("#settings-area").classList.add("hidden");
+              setMpStatus("");
+            }
+            guestHandleMsg(data);
+          }
+        }catch(e){}
+      });
+      const sayHello=()=>sendToHost({type:"hello",name:myName});
+      sayHello();
+      joinRetryTimer=setInterval(()=>{if(!joined)sayHello()},1500);
+      joinTimeoutTimer=setTimeout(()=>{
+        if(!joined){
+          setMpStatus("部屋 "+code+" が見つかりませんでした（コード違いか、ホストが部屋を閉じています）");
+          leaveRoom(true);
+        }
+      },6000);
     });
-    hostConn.on("data",data=>guestHandleMsg(data));
-    hostConn.on("close",()=>{setMpStatus("ホストとの接続が切れました");leaveRoom()});
-    hostConn.on("error",err=>{setMpStatus("接続エラー："+(err.type||err.message))});
-  });
-  peer.on("error",err=>{setMpStatus("部屋が見つかりません（"+(err.type||err.message)+"）")});
+  },errMsg=>setMpStatus(errMsg));
 }
 
-function leaveRoom(){
-  clearTimeout(mpJudgeTimer);
-  try{if(hostConn)hostConn.close()}catch(e){}
-  conns.forEach(c=>{try{c.close()}catch(e){}});
-  conns.clear();hostConn=null;players.clear();
-  try{if(peer)peer.destroy()}catch(e){}
-  peer=null;mpRole="none";roomId="";
+function leaveRoom(silent){
+  clearTimeout(mpJudgeTimer);clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
+  if(mqttClient&&mqttClient.connected&&roomTopic&&mpRole!=="none"){
+    try{mqttClient.publish(roomTopic,JSON.stringify({from:myPeerId,role:mpRole,type:"bye"}))}catch(e){}
+  }
+  try{if(mqttClient)mqttClient.end(true)}catch(e){}
+  mqttClient=null;players.clear();mpRole="none";roomId="";roomTopic="";
   $("#mp-entry").classList.remove("hidden");
   $("#mp-lobby").classList.add("hidden");
   if(appMode==="mp")$("#settings-area").classList.add("hidden");
+  if(!silent)setMpStatus("");
   updatePoolCount();
 }
+window.addEventListener("beforeunload",()=>{
+  if(mqttClient&&mqttClient.connected&&roomTopic&&mpRole!=="none"){
+    try{mqttClient.publish(roomTopic,JSON.stringify({from:myPeerId,role:mpRole,type:"bye"}))}catch(e){}
+  }
+});
 
 $("#btn-create-room").onclick=createRoom;
 $("#btn-join-room").onclick=joinRoom;
-$("#btn-leave-room").onclick=leaveRoom;
+$("#btn-leave-room").onclick=()=>leaveRoom(false);
 $("#btn-copy-invite").onclick=()=>{
   const u=$("#invite-url").textContent;
   navigator.clipboard.writeText(u).then(()=>{$("#btn-copy-invite").textContent="✅ コピーしました！";setTimeout(()=>$("#btn-copy-invite").textContent="📋 招待URLをコピー",1800)}).catch(()=>prompt("コピーして送ってください",u));
@@ -1263,6 +1323,12 @@ function hostHandleMsg(fromId,msg){
   if(msg.type==="hello"){
     players.set(fromId,{id:fromId,name:String(msg.name||"ゲスト").slice(0,16),score:0,isHost:false});
     renderLobbyMembers();
+    broadcast({type:"players",players:[...players.values()]});
+    return;
+  }
+  if(msg.type==="bye"){
+    players.delete(fromId);
+    renderLobbyMembers();renderScoreboard();
     broadcast({type:"players",players:[...players.values()]});
     return;
   }
@@ -1348,6 +1414,11 @@ function hostRevealPass(){
 // Guest (and Host local UI) message handler
 function guestHandleMsg(msg){
   if(!msg||!msg.type)return;
+  if(msg.type==="bye"){
+    setMpStatus("ホストが部屋を閉じました");
+    leaveRoom(true);goHome();
+    return;
+  }
   if(msg.type==="players"){
     players.clear();
     (msg.players||[]).forEach(p=>players.set(p.id,p));
