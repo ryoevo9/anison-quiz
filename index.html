@@ -516,7 +516,7 @@ const CAT_ORDER=["学園物","ラブコメ","バトル・アクション","異�
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 const STORAGE_KEY="aq_web_recs_v1";
-const BUZZ_WINDOW_MS=800; // ローカル計測値を集めて最速を決める猶予ウィンドウ
+const BUZZ_WINDOW_MS=1200; // ローカル計測値を集めて最速を決める猶予ウィンドウ
 
 let allSongs=[];
 let quizRecs={};
@@ -544,6 +544,12 @@ let mpJudgeTimer=null;
 let mpActiveResponder=null; // clientId with answer right
 let mpMyBuzzed=false;
 let mpRoundDone=false;
+let mpReadyIds=new Set();
+let mpReadyTimer=null;
+let mpCurrentQNum=0;
+let mpRoundMeta=null;
+let mpPreloadedUrl="";
+let mpAudioReadyToBuzz=false;
 
 function esc(s){return String(s||"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]))}
 function baseAnimeKey(t){
@@ -555,9 +561,22 @@ function shuffle(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math
 function loadRecs(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{}}catch(e){return {}}}
 function saveRecs(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(quizRecs))}catch(e){}}
 
-// Web Audio SE
-let actx=null;
+// Web Audio SE + Mobile audio unlock
+let actx=null,audioUnlocked=false;
 function ensureAudioCtx(){if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume().catch(()=>{})}
+function unlockMediaPlayback(){
+  ensureAudioCtx();
+  if(audioUnlocked)return;
+  audioUnlocked=true;
+  try{
+    // Silent tiny WAV to unlock HTMLAudioElement autoplay on mobile browsers
+    aud.muted=true;
+    aud.src="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    const p=aud.play();
+    if(p&&p.then)p.then(()=>{aud.pause();aud.currentTime=0;aud.muted=false}).catch(()=>{aud.muted=false});
+    else aud.muted=false;
+  }catch(e){aud.muted=false}
+}
 function beep(ok){
   if(!seOn)return;
   try{
@@ -640,9 +659,18 @@ function onAudioActuallyStarted(){
   if(!audioStartedAt){
     audioStartedAt=performance.now();
     if(appMode==="solo"){
-      if(!buzzed&&!answered)startBuzzTimer();
+      if(!buzzed&&!answered){
+        $("#btn-buzz").disabled=false;
+        $("#btn-buzz").textContent="🔔 早押しボタン";
+        startBuzzTimer();
+      }
     }else{
-      if(!mpMyBuzzed&&!mpRoundDone)startBuzzTimer();
+      mpAudioReadyToBuzz=true;
+      if(!mpMyBuzzed&&!mpRoundDone&&!mpActiveResponder){
+        $("#btn-buzz").disabled=false;
+        $("#btn-buzz").textContent="🔔 早押しボタン";
+        startBuzzTimer();
+      }
     }
   }
 }
@@ -661,7 +689,7 @@ async function initData(){
       dzId:x.dz||"",thumb:x.th||""
     }));
     quizRecs=loadRecs();
-    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v2）";
+    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v3）";
     buildCatPills();
     updateRecSummary();
     updatePoolCount();
@@ -805,11 +833,19 @@ function resumeAudioOnly(){
   try{if(activeEngine==="audio"&&aud.src)aud.play().catch(()=>{})}catch(e){}
   try{if(activeEngine==="yt"&&ytReady&&ytPlayer&&ytPlayer.playVideo)ytPlayer.playVideo()}catch(e){}
 }
-function playAudioUrl(url){
-  stopAllAudio();
-  activeEngine="audio";
-  aud.volume=(+$("#vol").value)/100;
-  aud.src=url;
+function playAudioUrl(url,alreadyLoaded){
+  if(!alreadyLoaded){
+    stopAllAudio();
+    activeEngine="audio";
+    aud.muted=false;
+    aud.volume=(+$("#vol").value)/100;
+    aud.src=url;
+  }else{
+    activeEngine="audio";
+    aud.muted=false;
+    aud.volume=(+$("#vol").value)/100;
+    try{aud.currentTime=0}catch(e){}
+  }
   $("#play-state").textContent="読み込み中…";
   aud.play().then(()=>{
     if(activeEngine!=="audio")return;
@@ -818,8 +854,7 @@ function playAudioUrl(url){
     onAudioActuallyStarted();
   }).catch(()=>{
     if(activeEngine!=="audio")return;
-    $("#play-state").textContent="↻ もう一度で再生";
-    onAudioActuallyStarted();
+    $("#play-state").textContent="「↻ もう一度」を押して再生";
   });
 }
 function playYouTubeId(vid,startSec){
@@ -857,15 +892,45 @@ aud.addEventListener("ended",()=>{if(activeEngine==="audio"){$("#player-card").c
 aud.addEventListener("error",()=>{if(activeEngine==="audio"&&curSong){const vid=(curSong.ytId&&!badYt.has(curSong.ytId))?curSong.ytId:curSong.ncopId;if(vid)playYouTubeId(vid,0)}});
 $("#vol").oninput=()=>{const v=+$("#vol").value;aud.volume=v/100;try{if(ytReady&&ytPlayer&&ytPlayer.setVolume)ytPlayer.setVolume(v)}catch(e){}};
 
-async function startPlaybackFor(song,srcMode){
+async function preloadSongAudio(song,srcMode){
+  mpPreloadedUrl="";
+  const sm=srcMode||cfg.src;
+  if(sm==="preview"&&song.dzId){
+    const pu=await fetchPreviewJsonp(song.dzId);
+    if(pu){
+      mpPreloadedUrl=pu;
+      await new Promise(resolve=>{
+        let done=false;
+        const fin=()=>{if(done)return;done=true;clearTimeout(tm);aud.removeEventListener("canplay",fin);aud.removeEventListener("loadeddata",fin);aud.removeEventListener("error",fin);resolve()};
+        const tm=setTimeout(fin,4500);
+        aud.addEventListener("canplay",fin);
+        aud.addEventListener("loadeddata",fin);
+        aud.addEventListener("error",fin);
+        try{aud.pause();aud.src=pu;aud.preload="auto";aud.load()}catch(e){fin()}
+      });
+      return;
+    }
+  }
+  // Fallback or YouTube mode: cue video ahead of time if player is ready
+  const vid=(song.ytId&&!badYt.has(song.ytId))?song.ytId:song.ncopId;
+  if(vid&&ytReady&&ytPlayer&&ytPlayer.cueVideoById){
+    try{ytPlayer.cueVideoById({videoId:vid,startSeconds:sm==="yt_chorus"?45:0})}catch(e){}
+  }
+}
+
+async function startPlaybackFor(song,srcMode,usePreloaded){
   ytPlayingFallback=false;
   audioStartedAt=0;
   const sm=srcMode||cfg.src;
   if(sm==="preview"){
+    if(usePreloaded&&mpPreloadedUrl&&aud.src===mpPreloadedUrl){
+      playAudioUrl(mpPreloadedUrl,true);
+      return;
+    }
     $("#play-state").textContent="音源取得中…";
     const pu=await fetchPreviewJsonp(song.dzId);
     if(curSong!==song)return;
-    if(pu){playAudioUrl(pu);return}
+    if(pu){playAudioUrl(pu,false);return}
     const vid=(song.ytId&&!badYt.has(song.ytId))?song.ytId:song.ncopId;
     if(vid){playYouTubeId(vid,0);return}
   }else{
@@ -874,7 +939,7 @@ async function startPlaybackFor(song,srcMode){
     if(vid){playYouTubeId(vid,startSec);return}
     const pu=await fetchPreviewJsonp(song.dzId);
     if(curSong!==song)return;
-    if(pu){playAudioUrl(pu);return}
+    if(pu){playAudioUrl(pu,false);return}
   }
   onAudioActuallyStarted();
 }
@@ -992,7 +1057,9 @@ function loadSoloQuestion(){
     if(cfg.mode==="buzz"){
       $("#buzz-wrap").classList.remove("hidden");
       $("#choices").classList.add("hidden");
-      $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"")+"（分かったら B または → で早押し！）";
+      $("#btn-buzz").disabled=true;
+      $("#btn-buzz").textContent="読込中…（音が鳴ったら押せます）";
+      $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"")+"（音が鳴ったら B または → で早押し！）";
     }else{
       $("#buzz-wrap").classList.add("hidden");
       $("#choices").classList.remove("hidden");
@@ -1003,7 +1070,7 @@ function loadSoloQuestion(){
 }
 
 function triggerSoloBuzz(){
-  if(countingDown||answered||buzzed||!curSong)return;
+  if(countingDown||answered||buzzed||!curSong||!audioStartedAt)return;
   buzzed=true;clearInterval(buzzTick);
   const baseMs=audioStartedAt||qStartMs||performance.now();
   buzzSec=Math.max(0,(performance.now()-baseMs)/1000);
@@ -1195,6 +1262,7 @@ function parseRoomInput(raw){
 }
 
 function createRoom(){
+  unlockMediaPlayback();
   leaveRoom(true);
   myName=($("#host-name").value||"").trim()||"ホスト";
   roomId=genRoomCode();
@@ -1214,7 +1282,7 @@ function createRoom(){
     });
     cl.subscribe(roomTopic,err=>{
       if(err){setMpStatus("部屋の初期化に失敗しました");leaveRoom(true);return}
-      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=2";
+      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=3";
       $("#invite-url").textContent=invUrl;
       $("#invite-box").classList.remove("hidden");
       $("#lobby-title").textContent="🏠 ルーム "+roomId+"（あなたがホスト）";
@@ -1229,6 +1297,7 @@ function createRoom(){
 }
 
 function joinRoom(){
+  unlockMediaPlayback();
   const parsed=parseRoomInput($("#join-code").value);
   const code=parsed.code;
   if(!code){alert("ルームコードを入力してください");return}
@@ -1248,7 +1317,7 @@ function joinRoom(){
         const data=JSON.parse(payload.toString());
         if(!data||data.from===myPeerId)return;
         if(data.role==="host"){
-          if(!joined&&(data.type==="players"||data.type==="question")){
+          if(!joined&&(data.type==="players"||data.type==="prepare"||data.type==="question")){
             joined=true;
             clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
             $("#lobby-title").textContent="🚪 ルーム "+code+" に参加中";
@@ -1279,7 +1348,7 @@ function joinRoom(){
 }
 
 function leaveRoom(silent){
-  clearTimeout(mpJudgeTimer);clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
+  clearTimeout(mpReadyTimer);clearTimeout(mpJudgeTimer);clearInterval(joinRetryTimer);clearTimeout(joinTimeoutTimer);
   if(mqttClient&&mqttClient.connected&&roomTopic&&mpRole!=="none"){
     try{mqttClient.publish(roomTopic,JSON.stringify({from:myPeerId,role:mpRole,type:"bye"}))}catch(e){}
   }
@@ -1318,6 +1387,7 @@ function startMpMatch(){
 }
 
 function hostSendQuestion(){
+  clearTimeout(mpReadyTimer);clearTimeout(mpJudgeTimer);
   if(qIdx>=deck.length||qIdx>=totalQ){
     const ranking=[...players.values()].sort((a,b)=>b.score-a.score);
     const payload={type:"match_end",ranking,history};
@@ -1331,15 +1401,26 @@ function hostSendQuestion(){
   const rec=quizRecs[song.id]||{ok:0,ng:0,pass:0,last:"",consumed:false,bestSec:null};
   rec.consumed=true;quizRecs[song.id]=rec;saveRecs();
 
-  mpBuzzes=[];mpTriedIds=new Set();mpActiveResponder=null;mpRoundDone=false;clearTimeout(mpJudgeTimer);
+  mpCurrentQNum=qIdx+1;
+  mpBuzzes=[];mpTriedIds=new Set();mpActiveResponder=null;mpRoundDone=false;mpReadyIds=new Set();
   const msg={
-    type:"question",qNum:qIdx+1,totalQ,song,choices,
+    type:"prepare",qNum:mpCurrentQNum,totalQ,song,choices,
     qtype:cfg.qtype,src:cfg.src,cd:cfg.cd,
     remain:baseFilteredPool().filter(s=>!isConsumed(s)).length,
     players:[...players.values()]
   };
   broadcast(msg);
   guestHandleMsg(msg);
+  // Safety timeout: even if one peer's network stalls, start after 6.5s
+  mpReadyTimer=setTimeout(()=>hostStartGo(mpCurrentQNum),6500);
+}
+
+function hostStartGo(qNum){
+  if(qNum!==mpCurrentQNum||mpRoundDone)return;
+  clearTimeout(mpReadyTimer);mpReadyTimer=null;
+  const goMsg={type:"go",qNum};
+  broadcast(goMsg);
+  guestHandleMsg(goMsg);
 }
 
 function hostHandleMsg(fromId,msg){
@@ -1348,6 +1429,16 @@ function hostHandleMsg(fromId,msg){
     players.set(fromId,{id:fromId,name:String(msg.name||"ゲスト").slice(0,16),score:0,isHost:false});
     renderLobbyMembers();
     broadcast({type:"players",players:[...players.values()]});
+    return;
+  }
+  if(msg.type==="ready"){
+    if(msg.qNum!==mpCurrentQNum||!mpReadyTimer)return;
+    mpReadyIds.add(fromId);
+    const st={type:"ready_status",qNum:mpCurrentQNum,readyCount:mpReadyIds.size,totalCount:players.size};
+    broadcast(st);guestHandleMsg(st);
+    if(mpReadyIds.size>=players.size){
+      hostStartGo(mpCurrentQNum);
+    }
     return;
   }
   if(msg.type==="bye"){
@@ -1449,12 +1540,12 @@ function guestHandleMsg(msg){
     renderLobbyMembers();renderScoreboard();
     return;
   }
-  if(msg.type==="question"){
+  if(msg.type==="prepare"||msg.type==="question"){
     if(msg.players){players.clear();msg.players.forEach(p=>players.set(p.id,p))}
     const runId=++qRunId;
     clearCountdown();stopAllAudio();clearInterval(buzzTick);
-    curSong=msg.song;curChoices=msg.choices;
-    mpMyBuzzed=false;mpRoundDone=false;mpActiveResponder=null;audioStartedAt=0;
+    curSong=msg.song;curChoices=msg.choices;mpRoundMeta=msg;
+    mpMyBuzzed=false;mpRoundDone=false;mpActiveResponder=null;audioStartedAt=0;mpAudioReadyToBuzz=false;
 
     $("#mode-tabs").classList.add("hidden");
     $("#scr-start").classList.add("hidden");
@@ -1479,22 +1570,47 @@ function guestHandleMsg(msg){
     $("#btn-next").classList.add("hidden");
     $("#btn-pass").style.display=(mpRole==="host")?"inline-flex":"none";
     $("#btn-pass").textContent="⏭ 答えを見る（パス）";
-    $("#btn-buzz").disabled=false;
-    $("#btn-buzz").textContent="🔔 早押しボタン";
-    $("#buzz-help").innerHTML="キーボード <b>B</b> または <b>→</b> でも押せます（ローカル計測で公平勝負！）";
+    $("#buzz-wrap").classList.add("hidden");
+    $("#choices").classList.add("hidden");
+    $("#btn-buzz").disabled=true;
+    $("#btn-buzz").textContent="読込中…（音が鳴ったら押せます）";
+    $("#buzz-help").innerHTML="キーボード <b>B</b> または <b>→</b> でも押せます（音が鳴ってから計測！）";
 
     $("#q-prompt").textContent=msg.qtype==="anime"?"この曲のアニメタイトルは？":msg.qtype==="song"?"この曲のタイトルは？":"この曲はどれ？";
     const catText=(curSong.cats||[]).slice(0,2).join(" / ");
     $("#q-hint").textContent="ヒント："+curSong.era+(catText?"・"+catText:"");
     renderChoicesHtml(curChoices,msg.qtype,true);
 
-    if(curSong.dzId)fetchPreviewJsonp(curSong.dzId);
+    // Show waiting banner while EVERY player finishes loading the audio
+    const bb=$("#buzz-banner");
+    bb.textContent="🎵 全員の音源を準備中…（0 / "+players.size+" 人完了）";
+    bb.classList.remove("hidden");
+    $("#play-state").textContent="全員の準備待ち…";
 
-    runCountdown(msg.cd,runId,()=>{
+    preloadSongAudio(curSong,msg.src).then(()=>{
+      if(runId!==qRunId||mpRoundDone)return;
+      sendToHost({type:"ready",qNum:msg.qNum});
+    });
+    return;
+  }
+  if(msg.type==="ready_status"){
+    if(!mpRoundMeta||msg.qNum!==mpRoundMeta.qNum||mpRoundDone)return;
+    const bb=$("#buzz-banner");
+    bb.textContent="🎵 全員の音源を準備中…（"+msg.readyCount+" / "+msg.totalCount+" 人完了）";
+    bb.classList.remove("hidden");
+    return;
+  }
+  if(msg.type==="go"){
+    if(!mpRoundMeta||msg.qNum!==mpRoundMeta.qNum||mpRoundDone)return;
+    const runId=qRunId;
+    $("#buzz-banner").classList.add("hidden");
+    runCountdown(mpRoundMeta.cd,runId,()=>{
       if(runId!==qRunId||mpRoundDone)return;
       $("#buzz-wrap").classList.remove("hidden");
       $("#choices").classList.add("hidden");
-      startPlaybackFor(curSong,msg.src);
+      $("#btn-buzz").disabled=true;
+      $("#btn-buzz").textContent="再生開始中…";
+      startPlaybackFor(curSong,mpRoundMeta.src,true);
     });
     return;
   }
@@ -1576,10 +1692,9 @@ function renderBuzzRanks(list){
 }
 
 function triggerMpBuzz(){
-  if(countingDown||mpRoundDone||mpMyBuzzed||mpActiveResponder||!curSong)return;
+  if(countingDown||mpRoundDone||mpMyBuzzed||mpActiveResponder||!curSong||!mpAudioReadyToBuzz||!audioStartedAt)return;
   mpMyBuzzed=true;clearInterval(buzzTick);
-  const baseMs=audioStartedAt||qStartMs||performance.now();
-  const elapsedMs=Math.max(0,Math.round(performance.now()-baseMs));
+  const elapsedMs=Math.max(0,Math.round(performance.now()-audioStartedAt));
   beepBuzz();pauseAudioOnly();
   $("#btn-buzz").disabled=true;
   $("#btn-buzz").textContent="⚡ "+(elapsedMs/1000).toFixed(2)+"秒 送信済み";
@@ -1593,14 +1708,23 @@ function onChoiceClick(i){
   else if(mpActiveResponder===myPeerId&&!mpRoundDone)sendToHost({type:"answer",choiceIdx:i});
 }
 
-$("#btn-start").onclick=()=>{if(appMode==="solo")startSolo();else if(mpRole==="host")startMpMatch()};
-$("#btn-buzz").onclick=()=>{if(appMode==="solo")triggerSoloBuzz();else triggerMpBuzz()};
+$("#btn-start").onclick=()=>{unlockMediaPlayback();if(appMode==="solo")startSolo();else if(mpRole==="host")startMpMatch()};
+$("#btn-buzz").onclick=()=>{unlockMediaPlayback();if(appMode==="solo")triggerSoloBuzz();else triggerMpBuzz()};
 $("#btn-pass").onclick=()=>{if(appMode==="solo")answerSolo(-1);else if(mpRole==="host")hostRevealPass()};
 $("#btn-next").onclick=()=>{if(appMode==="solo"){qIdx++;loadSoloQuestion()}else if(mpRole==="host"){qIdx++;hostSendQuestion()}};
 $("#btn-replay").onclick=()=>{
-  if(activeEngine==="audio"){aud.currentTime=0;aud.play().catch(()=>{})}
+  unlockMediaPlayback();
+  if(activeEngine==="audio"){
+    aud.currentTime=0;
+    aud.play().then(()=>{
+      if(activeEngine!=="audio")return;
+      $("#player-card").classList.add("playing");
+      $("#play-state").textContent="再生中 (公式30秒)";
+      onAudioActuallyStarted();
+    }).catch(()=>{});
+  }
   else if(activeEngine==="yt"&&ytReady){ytPlayer.seekTo(ytStartAt,true);ytPlayer.playVideo()}
-  else if(curSong)startPlaybackFor(curSong,cfg.src);
+  else if(curSong)startPlaybackFor(curSong,mpRoundMeta?mpRoundMeta.src:cfg.src,false);
 };
 $("#btn-seek").onclick=()=>{
   if(activeEngine==="audio"&&aud.duration)aud.currentTime=Math.min(aud.duration-2,aud.currentTime+10);
@@ -1629,11 +1753,11 @@ document.addEventListener("keydown",e=>{
   if(e.target&&["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName))return;
   if(countingDown)return;
   if(appMode==="solo"){
-    if(!answered&&!buzzed&&(e.key==="b"||e.key==="B"||e.key==="ArrowRight")){e.preventDefault();triggerSoloBuzz();return}
+    if(!answered&&!buzzed&&audioStartedAt&&(e.key==="b"||e.key==="B"||e.key==="ArrowRight")){e.preventDefault();triggerSoloBuzz();return}
     if(!answered&&buzzed&&["1","2","3","4"].includes(e.key)){answerSolo(Number(e.key)-1);return}
     if(answered&&(e.key==="Enter"||e.key===" ")){e.preventDefault();qIdx++;loadSoloQuestion();return}
   }else{
-    if(!mpRoundDone&&!mpMyBuzzed&&!mpActiveResponder&&(e.key==="b"||e.key==="B"||e.key==="ArrowRight")){e.preventDefault();triggerMpBuzz();return}
+    if(!mpRoundDone&&!mpMyBuzzed&&!mpActiveResponder&&mpAudioReadyToBuzz&&audioStartedAt&&(e.key==="b"||e.key==="B"||e.key==="ArrowRight")){e.preventDefault();triggerMpBuzz();return}
     if(!mpRoundDone&&mpActiveResponder===myPeerId&&["1","2","3","4"].includes(e.key)){
       const btn=$$(".choice")[Number(e.key)-1];
       if(btn&&!btn.disabled)sendToHost({type:"answer",choiceIdx:Number(e.key)-1});
