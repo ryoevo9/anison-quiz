@@ -709,7 +709,7 @@ async function initData(){
       dzId:x.dz||"",thumb:x.th||""
     }));
     quizRecs=loadRecs();
-    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v5）";
+    $("#db-badge").textContent=allSongs.length+"曲（2000〜2026・v6）";
     buildCatPills();
     updateRecSummary();
     updatePoolCount();
@@ -1334,7 +1334,7 @@ function createRoom(){
     });
     cl.subscribe(roomTopic,err=>{
       if(err){setMpStatus("部屋の初期化に失敗しました");leaveRoom(true);return}
-      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=5";
+      const invUrl=location.origin+location.pathname+"?room="+encodeURIComponent(roomId)+"&b="+bIdx+"&v=6";
       $("#invite-url").textContent=invUrl;
       $("#invite-box").classList.remove("hidden");
       $("#lobby-title").textContent="🏠 ルーム "+roomId+"（あなたがホスト）";
